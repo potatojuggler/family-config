@@ -27,8 +27,10 @@ export class Scene3D {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(35, 1.6, 1, 900); this.desk = group(); this.room = group(); this.over = group(); this.scene.add(this.room, this.desk); this.desk.add(this.over);
     this.dev = {}; this.cab = {}; this.view = { mode: 'real', cables: null, xray: 0 }; this.n = 0; this.cost = []; this.shift = [0, 0];
     this.pm = new THREE.PMREMGenerator(r); this.lights(); this.texBase = texBase; this.sizes = [1, 1];
-    this.accMat = new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }); this.fsq = new FullScreenQuad(this.accMat);
-    this.outMat = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'uniform sampler2D t;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}void main(){vec3 c=texture2D(t,u).rgb;gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1.);}', depthTest: false, depthWrite: false, toneMapped: false });
+    const vs = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', flat = { depthTest: false, depthWrite: false, toneMapped: false };
+    // weight comes only from k: additive glass leaves alpha above 1 in the frame, which would flip the blend
+    this.accMat = new THREE.ShaderMaterial({ uniforms: { t: { value: null }, k: { value: 1 } }, vertexShader: vs, fragmentShader: 'uniform sampler2D t;uniform float k;varying vec2 u;void main(){gl_FragColor=vec4(texture2D(t,u).rgb,k);}', transparent: true, ...flat }); this.fsq = new FullScreenQuad(this.accMat);
+    this.outMat = new THREE.ShaderMaterial({ uniforms: { t: { value: null } }, vertexShader: vs, fragmentShader: 'uniform sampler2D t;varying vec2 u;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}void main(){vec3 c=texture2D(t,u).rgb;gl_FragColor=vec4(c+(h(gl_FragCoord.xy)-.5)/255.,1.);}', ...flat });
   }
   async load(onStep) {
     const L = new THREE.TextureLoader(), get = async (n, srgb) => { const t = await L.loadAsync(`${this.texBase}${n}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(16, this.r.capabilities.getMaxAnisotropy()); if (srgb) t.colorSpace = THREE.SRGBColorSpace; onStep?.(); return t; };
@@ -149,7 +151,7 @@ export class Scene3D {
   }
   render(moving) {
     const N = QUALITY[this.q].n; if (moving) this.n = 0; if (this.n >= N) return false; const t = performance.now(), r = this.r; this.sample(!moving); const tex = this.comp.readBuffer.texture; r.autoClear = false;
-    this.accMat.map = tex; this.accMat.opacity = 1 / (this.n + 1); r.setRenderTarget(this.acc); this.fsq.material = this.accMat; this.fsq.render(r); r.setRenderTarget(null); this.outMat.uniforms.t.value = this.acc.texture; this.fsq.material = this.outMat; this.fsq.render(r); r.autoClear = true; this.n++; this.ms = performance.now() - t; return true;
+    this.accMat.uniforms.t.value = tex; this.accMat.uniforms.k.value = 1 / (this.n + 1); r.setRenderTarget(this.acc); this.fsq.material = this.accMat; this.fsq.render(r); r.setRenderTarget(null); this.outMat.uniforms.t.value = this.acc.texture; this.fsq.material = this.outMat; this.fsq.render(r); r.autoClear = true; this.n++; this.ms = performance.now() - t; return true;
   }
   /** High-resolution still. Yields to the page between samples. */
   async still(w, h, n, onStep) {
