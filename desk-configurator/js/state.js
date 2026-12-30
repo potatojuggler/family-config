@@ -51,7 +51,7 @@ export function baseState() {
     desk: { w: 74, d: 25.625, t: 1.125, height: 29.5, min: 24, max: 50, wallGap: 3, legX: 27, outletX: 33, outletY: 14 },
     seat: { x: c, eye: 48, dist: 27 },
     holdArms: false, snap: 0.5, block: true, controllerPlugged: false,
-    spine: { on: true, len: 50 },
+    spine: { on: false, len: 50, opt: 1 },
     hubPorts: 7, stripOutlets: 8, stripAmps: 15, volts: 120,
     padStyle: { color: '#0c0c0d', material: 'cloth' },
     dev: {

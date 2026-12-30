@@ -24,9 +24,9 @@ import * as P from '../js/plan.js';
   assert.equal(a.len, b.len); assert.ok(b.slack > a.slack + 2); assert.ok(Math.abs(C.plen(b.pts) - b.len) < 1);
   s.cables.kb.own = 24; const t = C.routeAll(s).kb; assert.equal(t.status, 'short'); assert.ok(Math.abs(C.plen(t.pts) - 24) < 1);
 }
-{ // the main cable survives the full height range on the spine, and is flagged when the spine is short
-  const s = baseState(); C.planLengths(s); const L = [24, 36, 50].map(h => { s.desk.height = h; const r = C.routeAll(s); assert.deepEqual(C.clipping(s, r), []); return r.main.slack; });
-  assert.ok(Math.max(...L) - Math.min(...L) < 1.5, L.join()); s.spine.len = 40; assert.ok(P.checks(s, C.routeAll(s)).some(c => /spine/.test(c.title)));
+for (const on of [true, false]) { // the main cable survives the full height range, with or without a spine; a short spine is flagged
+  const s = baseState(); s.spine.on = on; C.planLengths(s); const L = [24, 36, 50].map(h => { s.desk.height = h; const r = C.routeAll(s); assert.deepEqual(C.clipping(s, r), []); return r.main.slack; });
+  assert.ok(Math.max(...L) - Math.min(...L) < 1.5, L.join()); assert.ok(L[0] > 2); if (!on) { assert.deepEqual(P.checks(s, C.routeAll(s)).filter(c => c.cable === 'main'), []); assert.ok(!P.shopping(s, C.routeAll(s)).buy.some(b => /spine/.test(b.t))); continue; } s.spine.len = 40; assert.ok(P.checks(s, C.routeAll(s)).some(c => /spine/.test(c.title)));
 }
 { // the arms reach every layout, and a screen lifted too high is flagged
   const mk = k => { const s = baseState(); PRESETS[k].apply(s); C.planLengths(s); return s; };

@@ -201,6 +201,11 @@ export function hang(a, b, L) {
 /** Starts in the open lane behind the trays, ends on the floor beside the foot. */
 export function spineEnds(s) { const x = s.desk.legX + 2.1, z = -s.desk.d / 2 + 1.6; return { top: [x, -s.desk.t - 1.2, z], bot: [x, .55 - s.desk.height, z + 2.6] }; }
 
+/** No spine: strapped to the upper leg, then a loose loop to the outlet, cut to still have slack with the desk at full height. */
+function drape(s, a, b, floor) {
+  const L = dist([a[0], a[1] + s.desk.max - s.desk.height, a[2]], b) + 4, f = (sag, out) => Array.from({ length: 49 }, (_, i) => { const t = i / 48, p = lerp(a, b, t); return [p[0] + Math.sin(t * Math.PI) * out, Math.max(floor, p[1] - sag * 4 * t * (1 - t)), p[2], 1]; });
+  const fit = (g, hi) => { let lo = 0; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; plen(g(m)) < L ? lo = m : hi = m; } return lo; }, low = Math.max(0, Math.min(a[1], b[1]) - floor), sag = fit(q => f(q, 0), low); return f(sag, fit(q => f(sag, q), 14));   // whatever cannot hang above the floor lies to the side
+}
 export function routeOne(s, X, id) {
   const c = s.cables[id], r = c.dia / 2, lane = X.lanes[id], T = X.T, zr = REAR(s), W = s.desk.w / 2, A = leg(s, X, id, 'a', r, lane), coil = X.coil[id], yu = -T - .34 - (lane % 4) * .24 - r;
   const isMain = id === 'main', B = isMain ? null : leg(s, X, id, 'b', r, lane), mine = [c.a, c.b].map(q => q.split('.')[0]);
@@ -213,9 +218,10 @@ export function routeOne(s, X, id) {
   let tail, sp = null, outPt = [coil.x + 1.12, yu, coil.z + .15];
   if (isMain) {
     sp = spineEnds(s); const O = port(s, 'wall.outlet'), h = s.desk.height, wz = zr - s.desk.wallGap;
-    const down = s.spine.on ? hang(sp.top, sp.bot, s.spine.len) : null, fl = r + .02 - h;
+    const down = s.spine.on ? hang(sp.top, sp.bot, s.spine.len) : null, tie = [s.desk.legX + 2.4, -T - 8, -1.6], fl = r + .02 - h;
     const wallRun = [[sp.bot[0], fl + .3, sp.bot[2] - .5, .6], [sp.bot[0] + .4, fl, sp.bot[2] - 1.6, 1], [O.p[0], fl, wz + 1.2, 1], [O.p[0], O.p[1] - 1.2, wz + 1.3, 1], [O.p[0], O.p[1], wz + 1.35, .4], O.p];
-    tail = [...dip(s, chain([outPt, [sp.top[0], yu, sp.top[2]]]), r), ...(down ?? [sp.top, [...sp.bot, 2]]), ...wallRun]; sp.pts = down;
+    const loose = [[tie[0], tie[1] + 5, tie[2], .8], ...drape(s, tie, [O.p[0], O.p[1] - 1.5, wz + 1.4], fl), [O.p[0], O.p[1], wz + 1.35, .4], O.p], over = down ? sp.top : tie;
+    tail = [...dip(s, chain([outPt, [over[0], yu, over[2]]]), r), ...(down ? [...down, ...wallRun] : loose)]; sp.pts = down;
   } else tail = [...dip(s, chain([outPt, B.under]), r), ...B.pts.slice().reverse()];
   const build = t => smooth([...A.pts, ...U1.slice(1), ...(t > 0 ? loop(coil, t, r) : []), ...tail]);
   const L0 = plen(build(0)), out = { id, L0, len: c.own ?? c.len, over: !!coil.over, exit: X.E[id + 'a'], parked: A.parked, spine: sp, coil: null, A: A.port, B: isMain ? port(s, 'wall.outlet') : B.port, U: U1, clips: [] };
