@@ -153,6 +153,15 @@ export function unstack(s, d) {
   s.seat.x = d.seat.x; s.name = d.name; return s;
 }
 
+/** Two 27 in screens at one height, bottom edges level, 0.3 in apart; the Nitro turns `ry` degrees about the edge next to the OLED. */
+function sideBySide(s, ry, clamp) {
+  const v = s.dev, a = ry * Math.PI / 180, h = v.nitro.dims.w / 2; s.seat.x = 0; Object.assign(v.oled, { x: 0, y: 12.1, z: -3.4 });
+  Object.assign(v.nitro, { x: -v.oled.dims.w / 2 - .3 - h * Math.cos(a), z: -3.4 + h * Math.sin(a), y: 12.1 - v.oled.dims.h / 2 + v.nitro.dims.h / 2, ry, rx: 0, rz: 0 });
+  v.armOled.x = 3.8; Object.assign(v.armNitro, { x: clamp, elbow: 'right' }); v.keyboard.x = -3.2;
+  Object.assign(v.spkL, { x: -15.8, z: ry ? -4 : -5.5, ry: 8 }); Object.assign(v.spkR, { x: 15.8, z: -10, ry: -8 }); v.dock.x = 21.6; v.mesh.x = -34; v.mesh.z = -9.9; Object.assign(v.controller, { x: -27.5, z: 6.5 }); v.clip.x = -25;
+  Object.assign(v.micarm, { pos: 9.5, inUse: { x: -10, y: 10.5, z: 15 }, park: { x: -31.5, y: 9, z: 11.2 } });
+}
+
 // Presets start from the default and only move things.
 export const PRESETS = {
   portrait: { name: 'Portrait secondary', apply() {} },
@@ -165,15 +174,6 @@ export const PRESETS = {
       Object.assign(v.micarm, { pos: -1, inUse: { x: -13.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } });
     },
   },
-  side: {
-    name: 'Side by side', apply(s) {
-      s.seat.x = 1;
-      Object.assign(s.dev.oled, { x: 1, z: -4.3, y: 11 });
-      Object.assign(s.dev.nitro, { x: -22.2, z: -.8, y: 12.5, ry: 24, rz: 0 });
-      s.dev.armOled.x = 5; Object.assign(s.dev.armNitro, { x: -22, elbow: 'right' }); Object.assign(s.dev.controller, { x: -27.5, z: 6.5 }); s.dev.clip.x = -25;
-      s.dev.keyboard.x = -3.2; s.dev.spkL.x = -14.2; s.dev.spkL.z = 0.6; s.dev.spkR.x = 22.1; s.dev.spkR.z = -10.2; s.dev.dock.x = 12.2;
-      s.dev.lightbar.on = 'oled'; s.dev.mesh.x = -33.5; s.dev.mesh.z = -9.9;
-      Object.assign(s.dev.micarm, { pos: 9.5, inUse: { x: -10, y: 10.5, z: 15 }, park: { x: -31.5, y: 9, z: 11.2 } });
-    },
-  },
+  side: { name: 'Side by side, angled', apply: s => sideBySide(s, 12, -22.6) },
+  flat: { name: 'Side by side, straight', apply: s => sideBySide(s, 0, -20.8) },
 };
