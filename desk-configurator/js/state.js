@@ -5,7 +5,7 @@ const D = (w, h, d, s = 'est', more = {}) => ({ dims: { w, h, d }, src: { w: s, 
 
 export const KINDS = {
   oled: { label: '27" OLED (Predator X27U W1)', group: 'Displays', at: 'monitor', ...D(24.04, 13.9, 2.0, 'pub'), lb: 7.9, watts: 60, rx: [-45, 45] },
-  nitro: { label: '32" Acer Nitro', group: 'Displays', at: 'monitor', ...D(28.2, 16.8, 2.2, 'est'), lb: 15.5, watts: 60, rx: [-45, 45] },
+  nitro: { label: '27" Acer Nitro (XV271U M3)', group: 'Displays', at: 'monitor', ...D(24.17, 14.45, 2.6, 'pub'), lb: 9, watts: 62, rx: [-45, 45] },
   arm: { label: 'Pixio monitor arm', group: 'Displays', at: 'arm' },
   lightbar: { label: 'Monitor light bar', group: 'Displays', at: 'bar', ...D(17.5, 1.0, 1.1), watts: 5 },
   pc: { label: 'Gaming PC', group: 'Desktop', at: 'desk', ...D(11.3, 18.2, 17.6), watts: 650 },
@@ -56,9 +56,9 @@ export function baseState() {
     padStyle: { color: '#0c0c0d', material: 'cloth' },
     dev: {
       oled: dev('oled', c, -4.3, { y: 12.1 }),
-      nitro: dev('nitro', -24.2, -1.4, { y: 15.4, rz: 90, ry: 10 }),
+      nitro: dev('nitro', -23.6, -1.4, { y: 13.4, rz: 90, ry: 10 }),
       armOled: arm('oled', c + 3.6, { label: 'Arm for the 27" OLED' }),
-      armNitro: arm('nitro', c - 2, { elbow: 'left', label: 'Arm for the 32" Nitro' }),
+      armNitro: arm('nitro', c - 18, { elbow: 'right', label: 'Arm for the 27" Nitro' }),
       lightbar: dev('lightbar', 0, 0, { on: 'oled', off: 0 }),
       pc: dev('pc', 30.6, -0.2),
       keyboard: dev('keyboard', c, 6.6),
@@ -120,6 +120,12 @@ export function upgradeArms(s, fresh) {
   if (!stacked) Object.assign(n, { x: d.dev.nitro.x, z: d.dev.nitro.z, ry: d.dev.nitro.ry }); return s;
 }
 
+/** The Nitro was first modelled as a 32 in screen; it is a 27 in XV271U M3. Older saves get its real size and a spot its arm can reach. */
+export function fixNitro(s, fresh) {
+  const n = s.dev.nitro, a = s.dev.armNitro; if (n.dims.w !== 28.2 || n.dims.h !== 16.8) return s; n.dims = { ...KINDS.nitro.dims }; n.src = {};
+  const up = Math.abs(n.rz % 180) > 45, d = fresh(up ? 'portrait' : 'side').dev; if (a) a.label = d.armNitro.label;
+  if (up || Math.abs(n.x - s.dev.oled.x) > 12) { for (const f of ['x', 'y', 'z', 'ry']) n[f] = d.nitro[f]; if (a) Object.assign(a, { x: d.armNitro.x, elbow: d.armNitro.elbow }); } return s;
+}
 /** The stacked arrangement is gone: move the pieces it placed to the portrait layout, keeping sizes, cable lengths and everything else. */
 export function unstack(s, d) {
   for (const id of ['oled', 'nitro', 'armOled', 'armNitro', 'spkL', 'controller', 'clip', 'micarm', 'lightbar']) for (const f of ['x', 'y', 'z', 'ry', 'rx', 'rz', 'elbow', 'mount', 'pos', 'inUse', 'park', 'on']) if (s.dev[id] && f in d.dev[id]) s.dev[id][f] = d.dev[id][f];
@@ -133,8 +139,8 @@ export const PRESETS = {
     name: 'Side by side', apply(s) {
       s.seat.x = 1;
       Object.assign(s.dev.oled, { x: 1, z: -4.3, y: 11 });
-      Object.assign(s.dev.nitro, { x: -24.4, z: -.3, y: 13.3, ry: 24, rz: 0 });
-      s.dev.armOled.x = 5; Object.assign(s.dev.armNitro, { x: -24.1, elbow: 'auto' }); Object.assign(s.dev.controller, { x: -27.5, z: 6.5 }); s.dev.clip.x = -25;
+      Object.assign(s.dev.nitro, { x: -22.2, z: -.8, y: 12.5, ry: 24, rz: 0 });
+      s.dev.armOled.x = 5; Object.assign(s.dev.armNitro, { x: -22, elbow: 'right' }); Object.assign(s.dev.controller, { x: -27.5, z: 6.5 }); s.dev.clip.x = -25;
       s.dev.keyboard.x = -3.2; s.dev.spkL.x = -14.2; s.dev.spkL.z = 0.6; s.dev.spkR.x = 22.1; s.dev.spkR.z = -10.2; s.dev.dock.x = 12.2;
       s.dev.lightbar.on = 'oled'; s.dev.mesh.x = -33.5; s.dev.mesh.z = -9.9;
       Object.assign(s.dev.micarm, { pos: 9.5, inUse: { x: -10, y: 10.5, z: 15 }, park: { x: -31.5, y: 9, z: 11.2 } });

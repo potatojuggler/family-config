@@ -1,7 +1,7 @@
 // desk-configurator/js/main.js
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { baseState, upgradeArms, unstack, PRESETS, KINDS, TYPES, label } from './state.js';
+import { baseState, upgradeArms, fixNitro, unstack, PRESETS, KINDS, TYPES, label } from './state.js';
 import * as K from './kin.js';
 import { planLengths, active, routeAll } from './cables.js';
 import * as P from './plan.js';
@@ -11,7 +11,7 @@ import { UI } from './ui.js';
 const $ = i => document.getElementById(i), V3 = THREE.Vector3, clone = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, params = new URLSearchParams(location.search);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window or full */ } } };
 /** Fill anything a saved layout lacks from the default, so old saves keep loading. */
-const upgrade = s => { const b = fresh('portrait'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; const q = upgradeArms(clone(s), fresh); delete q.stack; if (q.spine && !q.spine.opt) Object.assign(q.spine, { on: false, opt: 1 }); return fill(q, b); };
+const upgrade = s => { const b = fresh('portrait'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; const q = fixNitro(upgradeArms(clone(s), fresh), fresh); delete q.stack; if (q.spine && !q.spine.opt) Object.assign(q.spine, { on: false, opt: 1 }); return fill(q, b); };
 function fresh(k) { const s = baseState(); s.name = PRESETS[k].name; PRESETS[k].apply(s); planLengths(s); return s; }
 
 const H = () => app.s.desk.height;

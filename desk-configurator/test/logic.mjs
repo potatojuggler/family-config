@@ -1,7 +1,7 @@
 // desk-configurator/test/logic.mjs
 // node test/logic.mjs — checks the default and preset layouts, cable lengths and height travel.
 import assert from 'node:assert/strict';
-import { baseState, upgradeArms, unstack, PRESETS } from '../js/state.js';
+import { baseState, upgradeArms, fixNitro, unstack, PRESETS } from '../js/state.js';
 import * as K from '../js/kin.js';
 import * as C from '../js/cables.js';
 const show = process.argv.includes('-v');
@@ -35,6 +35,8 @@ for (const on of [true, false]) { // the main cable survives the full height ran
     const s = mk('portrait'); s.block = false; const y = s.dev.oled.y; K.setJoint(s, 'armOled', 'elbow', -120); assert.ok(Math.abs(s.dev.oled.y - y) < .01); assert.ok(Math.abs(K.solveArm(s, 'armOled').q.elbow + 120) < .5); K.setJoint(s, 'armOled', 'base', 40); assert.ok(Math.abs(K.solveArm(s, 'armOled').q.base - 40) < .5); K.setJoint(s, 'armOled', 'pitch', 50); assert.ok(Math.abs(s.dev.oled.y - (8.46 + 11.02 * Math.sin(50 * Math.PI / 180))) < .01); }
   { // a layout saved with the old arm model loads with the new one and still reaches
     for (const k in PRESETS) { const s = mk(k); for (const a of ['armOled', 'armNitro']) { delete s.dev[a].hinge; Object.assign(s.dev[a], { hMin: 8.5, l1: 8.8, l2: 9.4, x: 12, clampW: 2.6 }); } upgradeArms(s, mk); assert.deepEqual(K.collisions(s), []); assert.equal(s.dev.armOled.l2, 11.02); } }
+  for (const k in PRESETS) { // a save made when the Nitro was modelled as 32 in
+    const s = mk(k); s.dev.nitro.dims = { w: 28.2, h: 16.8, d: 2.2 }; Object.assign(s.dev.nitro, { x: -24.2, y: 15.4 }); s.dev.armNitro.x = -6; fixNitro(s, mk); assert.equal(s.dev.nitro.dims.w, 24.17); assert.deepEqual(K.collisions(s), []); }
   { // a saved stacked desk becomes portrait but keeps what the owner measured
     const s = mk('portrait'); s.stack = { on: true, gap: 1.5, tilt: 8 }; Object.assign(s.dev.nitro, { x: -4, y: 27, z: -4, rz: 0, ry: 0, rx: 8 }); s.cables.kb.own = 60; s.dev.pc.dims.w = 10; unstack(s, mk('portrait')); assert.deepEqual(K.collisions(s), []); assert.equal(s.dev.nitro.rz, 90); assert.equal(s.cables.kb.own, 60); assert.equal(s.dev.pc.dims.w, 10); }
   for (const k in PRESETS) for (const a of ['armOled', 'armNitro']) assert.equal(K.solveArm(mk(k), a).need, 0);
