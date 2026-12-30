@@ -6,7 +6,7 @@ const D = (w, h, d, s = 'est', more = {}) => ({ dims: { w, h, d }, src: { w: s, 
 export const KINDS = {
   oled: { label: '27" OLED (Predator X27U W1)', group: 'Displays', at: 'monitor', ...D(24.04, 13.9, 2.0, 'pub'), lb: 7.9, watts: 60, rx: [-45, 45] },
   nitro: { label: '27" Acer Nitro (XV271U M3)', group: 'Displays', at: 'monitor', ...D(24.17, 14.45, 2.6, 'pub'), lb: 9, watts: 62, rx: [-45, 45] },
-  arm: { label: 'Pixio monitor arm', group: 'Displays', at: 'arm' },
+  arm: { label: 'Monitor arm', group: 'Displays', at: 'arm' },
   lightbar: { label: 'Monitor light bar', group: 'Displays', at: 'bar', ...D(17.5, 1.0, 1.1), watts: 5 },
   pc: { label: 'Gaming PC', group: 'Desktop', at: 'desk', ...D(11.3, 18.2, 17.6), watts: 650 },
   keyboard: { label: 'Keyboard', group: 'Desktop', at: 'desk', ...D(12.4, 0.95, 5.0), dup: true },
@@ -30,7 +30,13 @@ const dev = (kind, x, z, o = {}) => ({ kind, x, z, y: 0, ry: 0, rx: 0, rz: 0, di
 
 // Pixio PS1S Wave. Published: height 215–495 mm, segments 230 and 280 mm, 19.8 lb, tilt ±45°, head swivel ±90°, 180° stop.
 // 215 + 280 = 495, so the sprung arm hinges 8.46 in above the desk and only its pitch changes the height. hMin is an estimate.
-const arm = (mon, x, o = {}) => ({ kind: 'arm', mon, x, z: 0, hinge: 8.46, hMin: 2, hMax: 19.49, l1: 9.06, l2: 11.02, riser: 0, load: 19.8, elbow: 'auto', clampW: 4.2, clampD: 2.4, ...o });
+// HUANUO HNCM9. Published: 39 in pole, 22 lb, 13–32 in, tilt ±90°, swivel 360°. The arm slides on the pole and locks; link lengths and hMax are estimates.
+export const ARMS = {
+  ps1s: { name: 'Pixio PS1S Wave (sprung arm)', short: 'Pixio arm', hinge: 8.46, hMin: 2, hMax: 19.49, l1: 9.06, l2: 11.02, load: 19.8, clampW: 4.2, clampD: 2.4 },
+  hncm9: { name: 'HUANUO HNCM9 (39 in pole)', short: 'HUANUO pole mount', pole: 39, hinge: 0, hMin: 4, hMax: 37, l1: 6.6, l2: 6.6, load: 22, clampW: 4.4, clampD: 2.6 },
+};
+export const armSpecs = model => { const { name, short, ...q } = ARMS[model]; return { model, ...q }; };
+const arm = (mon, x, model, o = {}) => ({ kind: 'arm', mon, x, z: 0, ...armSpecs(model), riser: 0, elbow: 'auto', ...o });
 
 const cable = (label, type, a, b, zone, dia, target, o = {}) => ({
   label, type, a, b, zone, dia, target, color: '#17171a', on: true, len: null, own: null, via: [], exitX: null, iface: '', captive: false, ...o,
@@ -57,8 +63,8 @@ export function baseState() {
     dev: {
       oled: dev('oled', c, -4.3, { y: 12.1 }),
       nitro: dev('nitro', -23.6, -1.4, { y: 13.4, rz: 90, ry: 10 }),
-      armOled: arm('oled', c + 3.6, { label: 'Arm for the 27" OLED' }),
-      armNitro: arm('nitro', c - 18, { elbow: 'right', label: 'Arm for the 27" Nitro' }),
+      armOled: arm('oled', c + 3.6, 'ps1s', { label: 'Arm for the 27" OLED' }),
+      armNitro: arm('nitro', c - 18, 'ps1s', { elbow: 'right', label: 'Arm for the 27" Nitro' }),
       lightbar: dev('lightbar', 0, 0, { on: 'oled', off: 0 }),
       pc: dev('pc', 30.6, -0.2),
       keyboard: dev('keyboard', c, 6.6),
@@ -126,7 +132,13 @@ export function fixNitro(s, fresh) {
   const up = Math.abs(n.rz % 180) > 45, d = fresh(up ? 'portrait' : 'side').dev; if (a) a.label = d.armNitro.label;
   if (up || Math.abs(n.x - s.dev.oled.x) > 12) { for (const f of ['x', 'y', 'z', 'ry']) n[f] = d.nitro[f]; if (a) Object.assign(a, { x: d.armNitro.x, elbow: d.armNitro.elbow }); } return s;
 }
-/** The stacked arrangement is gone: move the pieces it placed to the portrait layout, keeping sizes, cable lengths and everything else. */
+/** Carry what the owner measured from one layout to another: sizes, cable lengths, desk, chair, hub and strip. */
+export function keepMeasured(from, to) {
+  for (const id in from.cables) if (to.cables[id]) for (const f of ['own', 'target', 'iface', 'dia', 'captive', 'color']) to.cables[id][f] = from.cables[id][f];
+  for (const id in from.dev) { const a = from.dev[id], b = to.dev[id]; if (!b) continue; if (a.watts != null) b.watts = a.watts; for (const f in a.src) if (a.src[f] === 'you') { if (a.dims && f in a.dims) b.dims[f] = a.dims[f]; else if (a.model === b.model) b[f] = a[f]; else continue; (b.src ??= {})[f] = 'you'; } }
+  for (const f of ['units', 'desk', 'hubPorts', 'stripOutlets', 'stripAmps', 'padStyle', 'spine', 'snap', 'block', 'light']) to[f] = structuredClone(from[f]); to.seat.eye = from.seat.eye; to.seat.dist = from.seat.dist; return to;
+}
+/** Desks saved with the first, unreachable stack: move the pieces it placed to the portrait layout, keeping sizes, cable lengths and everything else. */
 export function unstack(s, d) {
   for (const id of ['oled', 'nitro', 'armOled', 'armNitro', 'spkL', 'controller', 'clip', 'micarm', 'lightbar']) for (const f of ['x', 'y', 'z', 'ry', 'rx', 'rz', 'elbow', 'mount', 'pos', 'inUse', 'park', 'on']) if (s.dev[id] && f in d.dev[id]) s.dev[id][f] = d.dev[id][f];
   s.seat.x = d.seat.x; s.name = d.name; return s;
@@ -135,6 +147,15 @@ export function unstack(s, d) {
 // Presets start from the default and only move things.
 export const PRESETS = {
   portrait: { name: 'Portrait secondary', apply() {} },
+  stacked: {
+    name: 'Stacked (HUANUO pole)', apply(s) {
+      const v = s.dev, c = s.seat.x, tilt = 14, h = v.nitro.dims.h / 2, r = tilt * Math.PI / 180; Object.assign(v.oled, { x: c, z: -4.3, y: 10.2 });   // 1.5 in gap leaves room for the light bar
+      Object.assign(v.nitro, { x: c, y: 10.2 + v.oled.dims.h / 2 + 1.5 + h * Math.cos(r), z: -4.3 + h * Math.sin(r), rx: tilt, ry: 0, rz: 0 });
+      v.armOled.x = c - 4.2; Object.assign(v.armNitro, armSpecs('hncm9'), { x: c + 11, elbow: 'left', label: 'Pole mount for the 27" Nitro' });
+      Object.assign(v.spkL, { x: c - 20.2, z: -9.6 }); Object.assign(v.controller, { x: -27.5, z: 6.5 }); v.clip.x = -25;
+      Object.assign(v.micarm, { pos: -1, inUse: { x: -13.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } });
+    },
+  },
   side: {
     name: 'Side by side', apply(s) {
       s.seat.x = 1;

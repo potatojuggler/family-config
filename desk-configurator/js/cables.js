@@ -139,6 +139,12 @@ function leg(s, X, id, e, r, lane) {
   const mon = v.kind === 'lightbar' ? v.on : armOf(s, d) ? d : null, aid = mon && armOf(s, mon);
   if (aid && !s.dev[aid].hide) {
     const A = solveArm(s, aid), x = X.E[id + e], k = { power: -.24, display: .24, usb: 0, audio: 0 }[c.type], side = [A.e[2] * k, 0, -A.e[0] * k], s1 = [A.f[2] * k, 0, -A.f[0] * k], th = A.q.pitch * Math.PI / 180;
+    if (A.pole) {   // cables clip along the outside of the fold, then down the pole
+      const perp = v => [v[2], 0, -v[0]], tip = sub(A.f, A.e), bent = Math.hypot(...tip) > .3, q = bent && dot(tip, perp(A.e)) < 0 ? -1 : 1, Rj = .98 + r, dy = { power: -.3, display: .08, usb: .4, audio: .4 }[c.type], se = mul(perp(A.e), q * Rj), sf = mul(perp(A.f), q * Rj), y1 = A.hy - ARM.drop;
+      const pt = (p, v, y) => { const o = add(p, v); return [o[0], y, o[2], .9]; }, m1 = s.dev[aid].l1, z = zr + .9, w = A.M.u[0], sd = mul(w, dot(w, A.e) < 0 ? -3.1 : 3.1), past = y => [...add(add([A.V[0], A.J[1] + y, A.V[2]], sd), mul(A.hb, .5 + r)), 1.2], down = add(mul(perp(A.f), q * (.98 + r)), mul(A.f, k * 1.6));
+      res.pts = [P0, P1, ...(d === 'lightbar' ? [past(2.6), past(-1.9)] : [[...add(P1, add([0, -.8, 0], mul(A.hb, .9))), 1.5]]), pt(A.J, add(mul(se, 1.35), mul(A.e, -.4)), A.hy - 1.9), pt(lerp(A.J, A.E, .3), se, A.hy + dy), pt(A.E, add(se, mul(A.e, .9)), A.hy + dy), ...(bent ? [pt(A.E, mul(norm(tip), Rj * 1.25), A.hy + dy - .6)] : []), pt(A.E, add(sf, mul(A.f, -.9)), y1 + dy), pt(A.B, add(sf, mul(A.f, Math.min(1.7, m1 * .4))), y1 + dy), pt(A.B, mul(down, 1.45), y1 - 1.3), pt(A.B, down, y1 - 2.4), pt(A.B, down, 1.7), [x, .75, z + .6 + k * .6, 1], ...wrapRear(x)];
+      res.arm = aid; res.under = res.pts.at(-1); return res;
+    }
     const below = add(mul(A.e, Math.sin(th)), [0, -Math.cos(th), 0]), run = (t, dn) => add(add(lerp(A.pin, A.H, t), mul(below, dn + r)), side), yl = ARM.link + A.rise, chan = (d, y) => add([A.B[0] + A.f[0] * d, y, A.B[2] + A.f[2] * d], s1), L = s.dev[aid].l1;
     // slack loop: round the riser on the short side between the sprung arm above and the slot in the lower link
     const bi = sub(A.e, A.f), out = Math.hypot(...bi) > .35 ? norm(bi) : [A.f[2], 0, -A.f[0]], around = (v, d, y) => add(add([A.E[0], y, A.E[2]], mul(v, d + r)), side), z = zr + .9;
