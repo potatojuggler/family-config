@@ -33,5 +33,9 @@ import * as P from '../js/plan.js';
   assert.ok(K.solveArm(mk('stacked'), 'armNitro').need > 5); assert.equal(K.solveArm(mk('portrait'), 'armNitro').need, 0);
   const s = mk('stacked'); s.holdArms = true; K.clampToArm(s, 'nitro'); assert.ok(K.solveArm(s, 'armNitro').need < .01);
 }
-if (show) for (const k in PRESETS) { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); const R = C.routeAll(s); console.log('\n##', k); for (const c of P.checks(s, R)) console.log(c.sev, '|', c.title, '|', c.text); if (k === 'stacked') { for (const m of P.measures(s, R)) console.log(m.g, '|', m.label, '|', m.val?.toFixed?.(2) ?? m.val, m.src); console.log(P.shopping(s, R).buy.map(b => `${b.n}× ${b.t} — ${b.why}`).join('\n')); console.log(P.steps(s, R).join('\n')); console.log(P.barReport(s)); } }
+if (show) for (const k in PRESETS) { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); const R = C.routeAll(s); console.log('\n##', k); for (const c of P.checks(s, R)) console.log(c.sev, '|', c.title, '|', c.text); if (k === 'stacked') { for (const m of P.measures(s, R)) console.log(m.g, '|', m.label, '|', m.val?.toFixed?.(2) ?? m.val, m.src); console.log(P.shopping(s, R).buy.map(b => `${b.n}× ${b.t} — ${b.why}`).join('\n')); for (const q of P.steps(s, R)) console.log(`${q.n + 1}. ${q.title}`, q.dev.join(), '\n  ', [...q.todo, ...q.cables.map(id => id + ': ' + P.cableHow(s, R, id))].join('\n   ')); console.log(P.barReport(s)); } }
+{ // the build guide covers every visible device and used cable exactly once, in every layout
+  for (const k in PRESETS) { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); const R = C.routeAll(s), L = P.steps(s, R), dup = a => a.length !== new Set(a).size, d = L.flatMap(q => q.dev), c = L.flatMap(q => q.cables);
+    assert.ok(!dup(d) && !dup(c)); assert.deepEqual(d.sort(), Object.keys(s.dev).filter(id => !s.dev[id].hide).sort()); assert.deepEqual(c.sort(), Object.keys(R).filter(id => id !== '$').sort()); }
+}
 console.log('logic ok');

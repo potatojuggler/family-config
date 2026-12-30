@@ -128,14 +128,38 @@ export function shopping(s, R) {
   reuse.unshift({ t: 'USB hub and power strip', note: 'Both stay.' }); return { buy, reuse };
 }
 
+const LAYERS = [['ctrlbox', 'handset'], ['tray'], ['strip', 'hub', 'brick'], ['arm'], ['pc'], ['oled', 'nitro', 'lightbar'], ['speaker', 'mesh'], ['micarm'], ['keyboard', 'pad', 'mouse', 'dock', 'controller', 'clip'], []];
+/** What each build step adds. A cable belongs to the step that puts its second end in place. */
+export function layers(s) {
+  const at = id => s.dev[id] ? LAYERS.findIndex(k => k.includes(s.dev[id].kind)) : 0;   // legs and wall outlet are there from the start
+  return LAYERS.map((_, n) => ({ n, dev: Object.keys(s.dev).filter(id => !s.dev[id].hide && at(id) === n), cables: Object.keys(s.cables).filter(id => active(s, id) && Math.max(...[s.cables[id].a, s.cables[id].b].map(e => at(e.split('.')[0]))) === n) }));
+}
+const PORT = { ac: 'power inlet', out: 'outlet', port: 'USB port', up: 'upstream port', pwr: 'power inlet', video: 'video input', gpu1: 'graphics card', gpu2: 'graphics card', usb1: 'rear USB', audio: 'audio jack', usb: 'USB', link: 'link jack', in: 'audio in', in2: 'audio in', cord: 'cord', motor: 'motor plug', m1: 'motor 1', m2: 'motor 2', hs: 'handset port', data: 'data plug', outlet: 'outlet', dc: 'DC side' };
+/** "USB hub (existing), USB port 3" */
+export function endName(s, id, e) { const [d, p] = s.cables[id][e].split('.'), n = portUse(s).slots[id + e]; return d === 'wall' ? label(s, d) : `${label(s, d)}, ${PORT[p] ?? p}${n == null ? '' : ` ${n + 1}`}`; }
+/** One line on how to run a cable. */
+export function cableHow(s, R, id) {
+  const c = s.cables[id], r = R[id], m = s.dev.micarm, W = s.desk.w / 2, o = [`${endName(s, id, 'a')} to ${endName(s, id, 'b')}.`];
+  if (id === 'pad') o.push('Comes out at the front clip.'); else if (id === 'mic' && m.mount !== 'rear') o.push(`Goes over the ${m.mount} edge by the clamp.`); else if (r.exit != null) o.push(`Goes over the rear edge ${fmt(s, r.exit + W)} from the left.`);
+  if (r.coil && c.zone !== 'cavity') o.push(`Spare ${fmt(s, r.slack, 0)} loops in the ${label(s, c.zone).toLowerCase()}.`); return o.join(' ');
+}
+/** The build, one layer at a time: title, what to do, and what appears. */
 export function steps(s, R) {
-  const v = s.dev, W = s.desk.w / 2, Z = s.desk.d / 2, f = x => fmt(s, x), at = id => `${f(v[id].x - v[id].dims.w / 2 + W)} from the left edge, ${f(v[id].z - v[id].dims.d / 2 + Z)} from the rear edge`, arm = id => `${f(v[id].x + W)} from the left edge`;
-  const m = v.micarm, o = ['Unplug everything at the wall. Photograph the current wiring, then remove it.', 'Measure every cable you keep and type the lengths into Cables.'];
-  for (const id of ['trayData', 'trayPower']) if (v[id] && !v[id].hide) o.push(`Mount the ${label(s, id).toLowerCase()}: ${at(id)}.`);
-  o.push(`Clamp the arms on the rear edge: ${['armOled', 'armNitro'].filter(a => !v[a].hide).map(a => `${v[a].mon === 'oled' ? 'OLED' : 'Nitro'} ${arm(a)}`).join(', ')}.`);
-  if (!m.hide) o.push(`Clamp the mic boom on the ${m.mount} edge, ${m.mount === 'rear' ? f(m.pos + W) + ' from the left' : f(m.pos + Z) + ' from the rear'}.`);
-  o.push('Set the hub and power strip in their trays. Use one strip only, straight to the wall.', 'Run power first, then display, then USB and audio. Strap each spare loop on its own.', s.spine.on ? 'Feed the main power cable through the spine behind the right leg.' : 'Run the main power cable down behind the right leg.', `Move the desk slowly from ${f(s.desk.min)} to ${f(s.desk.max)} and watch the main cable.`, 'Swing each arm through its full range. Nothing should pull tight.');
-  return o;
+  const v = s.dev, W = s.desk.w / 2, Z = s.desk.d / 2, f = x => fmt(s, x), m = v.micarm, all = layers(s), on = id => v[id] && !v[id].hide;
+  const spot = id => `${label(s, id)}: left side ${f(v[id].x - v[id].dims.w / 2 + W)} from the left edge, back ${f(v[id].z - v[id].dims.d / 2 + Z)} from the rear edge.`, spots = n => all[n].dev.map(spot), arms = all[3].dev, f0 = x => +x.toFixed(0);
+  const T = [
+    ['Strip the desk bare', 'under', ['Raise the desk all the way up, then unplug everything at the wall.', 'Photograph the old wiring, then remove it and clear the desk.', 'Measure every cable you keep and type the lengths into Cables.', 'Leave the motor box, motor cables and height controller where they are.']],
+    ['Mount the trays', 'under', ['Work from underneath. Measure from the desk edges.', ...spots(1)]],
+    ['Add the power strip and hub', 'under', [...spots(2), 'Use one strip only. Never plug a second strip into it.', active(s, 'main') && (s.spine.on ? 'Feed the main power cable through the spine behind the right leg.' : 'Run the main power cable down behind the right leg.'), 'Plug in, lower the desk to a comfortable height, then unplug the wall end again until the last step.']],
+    ['Clamp the monitor arms', 'left', [...arms.map(a => `${label(s, a)}: clamp centre ${f(v[a].x + W)} from the left edge, on the rear edge.`), 'Tighten the clamps before anything hangs on them.', ...arms.map(a => [a, K.solveArm(s, a).need]).filter(q => q[1] > .05).map(([a, n]) => `Stop here if it cannot reach: the ${label(s, a).replace(/^Arm/, 'arm')} is ${f(n)} too short for this layout. Fit a taller post or load Portrait secondary under Saved.`)]],
+    ['Place the PC', 'rear', [...spots(4), on('pc') && `That leaves ${f(v.pc.z - v.pc.dims.d / 2 + Z + s.desk.wallGap)} to the wall for plugs and air.`]],
+    ['Hang the screens', 'rear', ['oled', 'nitro'].filter(on).map(id => `${label(s, id)}: centre ${f(v[id].y)} above the desk${v[id].rx > 0 ? `, tilted down ${f0(v[id].rx)}°` : ''}${v[id].ry ? `, turned ${f0(Math.abs(v[id].ry))}° inward` : ''}${Math.abs(v[id].rz % 180) > 45 ? ', upright' : ''}. Have someone hold it while you screw it on.`).concat(on('oled') && on('nitro') ? `Leave ${f(gapBetween(s, 'oled', 'nitro').d)} between the screens.` : [], on('lightbar') ? `Light bar on top of the ${v.lightbar.on === 'oled' ? 'OLED' : 'Nitro'}.` : [], 'Run each screen\'s cables along its arm. Leave a small loop at every joint.')],
+    ['Add speakers and Wi-Fi', 'front', spots(6)],
+    ['Add the microphone', 'left', [on('micarm') && `Clamp the boom on the ${m.mount} edge, ${m.mount === 'rear' ? f(m.pos + W) + ' from the left edge' : f(m.pos + Z) + ' from the rear edge'}.`, 'Run its cable along the boom, with a loose loop at the elbow.', 'Swing it from your mouth to its folded spot. The cable should never pull.']],
+    ['Add keyboard, mouse and controller', 'top', [...all[8].dev.filter(id => v[id].kind !== 'mouse').map(spot)]],
+    ['Strap, plug in and test', 'front', ['Strap each spare loop on its own, not in one bundle.', 'Plug the strip into the wall.', `Move the desk slowly from ${f(s.desk.min)} to ${f(s.desk.max)} and watch the main cable.`, 'Swing every arm through its full range. Nothing should pull tight.']],
+  ];
+  return T.map(([title, cam, todo], n) => ({ ...all[n], title, cam, todo: todo.filter(Boolean) })).filter(q => !q.n || q.n === T.length - 1 || q.dev.length);
 }
 /** Headline numbers used to compare saved setups. */
 export function summary(s, R, C) {
