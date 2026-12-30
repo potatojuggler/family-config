@@ -83,7 +83,7 @@ function exits(s) {
   const lim = s.desk.w / 2 - .8, ok = x => Math.abs(x) <= lim && !blocked.some(b => x > b[0] && x < b[1]) && !used.some(u => Math.abs(u - x) < .42);
   const jobs = []; for (const [id, c] of Object.entries(s.cables)) if (active(s, id)) for (const e of ['a', 'b']) {
     const [d] = c[e].split('.'), v = s.dev[d]; if (!v || isUnder(v)) continue; if (d === 'micarm' && m.mount !== 'rear') continue; if (v.kind === 'controller') continue;
-    const arm = v.kind === 'lightbar' ? armOf(s, v.on) : armOf(s, d); const x = arm ? s.dev[arm].x + (solveArm(s, arm).f[0] < 0 ? -1 : 1) * (s.dev[arm].clampW / 2 + .6) : d === 'micarm' ? m.pos + (m.pos > 0 ? -1.7 : 1.7) : port(s, c[e]).p[0];
+    const arm = v.kind === 'lightbar' ? armOf(s, v.on) : armOf(s, d); const x = arm ? s.dev[arm].x + (solveArm(s, arm).f[0] < 0 ? -1 : 1) * (s.dev[arm].clampW / 2 + .6) : d === 'micarm' ? m.pos + 1.5 : port(s, c[e]).p[0];
     jobs.push({ k: id + e, x: c.exitX != null && e === 'a' ? c.exitX : x });
   }
   for (const j of jobs) { let x = clamp(j.x, -lim, lim); for (let i = 1; !ok(x) && i < 700; i++) x = j.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .11; used.push(x); out[j.k] = x; }
@@ -108,7 +108,7 @@ function context(s) {
   const L = s.desk.legX, spare = [], clash = (x, z) => under.some(o => Math.abs(x - o.x) < 2.2 + o.hx + .1 && Math.abs(z - o.z) < 1.02 + o.hz + (s.dev[o.id]?.kind === 'strip' ? 1.6 : .05)); for (let x = -s.desk.w / 2 + 2.6; x < s.desk.w / 2 - 2.5; x += 4.5) for (const z of [-8, -5.8]) if (!clash(x, z)) spare.push({ x, z, y: -T - .42, rc: .95, flat: true });
   if (c && !c.hide) for (const k of [3, 4]) for (const q of [1, -1]) { const x = c.x + q * (c.dims.w / 2 + 4.6 + k * 4.7); if (Math.abs(x) < L - 4.5) spare.push({ x, z: c.z, y: -T - .5, rc: .85, flat: true }); }
   // loops go to the free slot that adds the least detour; the stiffest cables choose first
-  const ex = (id, e) => E[id + e] ?? (s.cables[id][e] === 'wall.outlet' ? s.desk.legX + 2.1 : port(s, s.cables[id][e], ends.slots[id + e] ?? 0).p[0]), ORDER = ['display', 'power', 'desk', 'usb', 'audio'];
+  const ex = (id, e) => E[id + e] ?? (s.cables[id][e] === 'wall.outlet' ? s.desk.legX + 2.1 : s.cables[id][e] === 'micarm.usb' ? solveMic(s).B[0] : port(s, s.cables[id][e], ends.slots[id + e] ?? 0).p[0]), ORDER = ['display', 'power', 'desk', 'usb', 'audio'];
   for (const [id, k] of Object.entries(s.cables).filter(([id]) => active(s, id)).sort((a, b) => ORDER.indexOf(a[1].type) - ORDER.indexOf(b[1].type))) {
     const z = slots[k.zone] ?? [], a = ex(id, 'a'), b = ex(id, 'b'); cap[k.zone]++; let best = null, bc = 1e9;
     for (const q of [...z, ...(z.some(w => !w.taken) ? [] : spare)]) { if (q.taken) continue; const c = Math.abs(q.x - a) + Math.abs(q.x - b) - q.y * .3 - q.z * .05; if (c < bc) { bc = c; best = q; } }
@@ -142,12 +142,6 @@ function leg(s, X, id, e, r, lane) {
   const mon = v.kind === 'lightbar' ? v.on : armOf(s, d) ? d : null, aid = mon && armOf(s, mon);
   if (aid && !s.dev[aid].hide) {
     const A = solveArm(s, aid), x = X.E[id + e], k = { power: -.24, display: .24, usb: 0, audio: 0 }[c.type], side = [A.e[2] * k, 0, -A.e[0] * k], s1 = [A.f[2] * k, 0, -A.f[0] * k], th = A.q.pitch * Math.PI / 180;
-    if (A.pole) {   // cables clip along the outside of the fold, then down the pole
-      const perp = v => [v[2], 0, -v[0]], tip = sub(A.f, A.e), bent = Math.hypot(...tip) > .3, q = bent && dot(tip, perp(A.e)) < 0 ? -1 : 1, Rj = .98 + r, dy = { power: -.3, display: .08, usb: .4, audio: .4 }[c.type], se = mul(perp(A.e), q * Rj), sf = mul(perp(A.f), q * Rj), y1 = A.hy - ARM.drop;
-      const pt = (p, v, y) => { const o = add(p, v); return [o[0], y, o[2], .9]; }, m1 = s.dev[aid].l1, z = zr + .9, w = A.M.u[0], sd = mul(w, dot(w, A.e) < 0 ? -3.1 : 3.1), past = y => [...add(add([A.V[0], A.J[1] + y, A.V[2]], sd), mul(A.hb, .5 + r)), 1.2], down = add(mul(perp(A.f), q * (.98 + r)), mul(A.f, k * 1.6));
-      res.pts = [P0, P1, ...(d === 'lightbar' ? [past(2.6), past(-1.9)] : [[...add(P1, add([0, -.8, 0], mul(A.hb, .9))), 1.5]]), pt(A.J, add(mul(se, 1.35), mul(A.e, -.4)), A.hy - 1.9), pt(lerp(A.J, A.E, .3), se, A.hy + dy), pt(A.E, add(se, mul(A.e, .9)), A.hy + dy), ...(bent ? [pt(A.E, mul(norm(tip), Rj * 1.25), A.hy + dy - .6)] : []), pt(A.E, add(sf, mul(A.f, -.9)), y1 + dy), pt(A.B, add(sf, mul(A.f, Math.min(1.7, m1 * .4))), y1 + dy), pt(A.B, mul(down, 1.45), y1 - 1.3), pt(A.B, down, y1 - 2.4), pt(A.B, down, 1.7), [x, .75, z + .6 + k * .6, 1], ...wrapRear(x)];
-      res.arm = aid; res.under = res.pts.at(-1); return res;
-    }
     const below = add(mul(A.e, Math.sin(th)), [0, -Math.cos(th), 0]), run = (t, dn) => add(add(lerp(A.pin, A.H, t), mul(below, dn + r)), side), yl = ARM.link + A.rise, chan = (d, y) => add([A.B[0] + A.f[0] * d, y, A.B[2] + A.f[2] * d], s1), L = s.dev[aid].l1;
     // slack loop: round the riser on the short side between the sprung arm above and the slot in the lower link
     const bi = sub(A.e, A.f), out = Math.hypot(...bi) > .35 ? norm(bi) : [A.f[2], 0, -A.f[0]], around = (v, d, y) => add(add([A.E[0], y, A.E[2]], mul(v, d + r)), side), z = zr + .9;

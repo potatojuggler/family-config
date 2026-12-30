@@ -1,7 +1,7 @@
 // desk-configurator/js/main.js
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { baseState, upgradeArms, armSpecs, fixNitro, fixParts, keepMeasured, unstack, PRESETS, KINDS, TYPES, label } from './state.js';
+import { baseState, keepMeasured, KINDS, TYPES, label } from './state.js';
 import * as K from './kin.js';
 import { planLengths, active, routeAll } from './cables.js';
 import * as P from './plan.js';
@@ -10,9 +10,13 @@ import { UI } from './ui.js';
 
 const $ = i => document.getElementById(i), V3 = THREE.Vector3, clone = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, params = new URLSearchParams(location.search);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window or full */ } } };
-/** Fill anything a saved layout lacks from the default, so old saves keep loading. */
-const upgrade = s => { const b = fresh('portrait'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; const q = fixParts(fixNitro(upgradeArms(clone(s), fresh), fresh), fresh); delete q.stack; if (q.spine && !q.spine.opt) Object.assign(q.spine, { on: false, opt: 1 }); fill(q, b); if (Object.values(q.cables).some(c => c.len == null)) planLengths(q); return q; };
-function fresh(k) { const s = baseState(); s.name = PRESETS[k].name; PRESETS[k].apply(s); planLengths(s); return s; }
+function fresh() { const s = baseState(); planLengths(s); return s; }
+/** Load a save. Older ones held setups that are gone, so they open as the default with everything the owner measured. */
+const upgrade = s => {
+  const b = fresh(), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; };
+  if (s.v !== 2 && s.name !== 'Side by side, angled') { keepMeasured(s, b); planLengths(b); return b; }
+  return Object.assign(fill(clone(s), b), { v: 2 });
+};
 
 const H = () => app.s.desk.height;
 const CAMS = {
@@ -30,16 +34,16 @@ const app = window.desk = {
     if (path.startsWith('joint.')) { const [, id, j] = path.split('.'); return this.change(s => { K.setJoint(s, id, j, v); }, { commit: done }); }
     this.change(s => {
       const k = path.split('.'), last = k.pop(), o = k.reduce((q, x) => q[x], s); o[last] = v; const [r, id, f] = path.split('.');
-      if (r === 'dev' && f === 'dims') (s.dev[id].src ??= {})[last] = 'you'; if (r === 'dev' && /^(pole|hinge|hMin|hMax|l1|l2|load)$/.test(f)) (s.dev[id].src ??= {})[f] = 'you';
+      if (r === 'dev' && f === 'dims') (s.dev[id].src ??= {})[last] = 'you'; if (r === 'dev' && /^(hinge|hMin|hMax|l1|l2|load)$/.test(f)) (s.dev[id].src ??= {})[f] = 'you';
       if (r === 'dev' && f === 'x' && s.dev[id].kind === 'tray') this.carry(s, id, this.prev);
       if (r === 'cables' && f === 'adapter') { const b = id === 'oledPower' ? 'brickOled' : 'brickNitro', ac = id === 'oledPower' ? 'oledAC' : 'nitroAC'; s.dev[b].hide = !v; s.cables[ac].on = v; s.cables[id].b = v ? b + '.dc' : 'strip.out'; s.cables[id].len = s.cables[ac].len = null; this.fillLengths(s); }
-      if (r === 'cables' && f === 'on' && v) this.fillLengths(s); if (path.endsWith('.mount')) this.remount(s); if (r === 'dev' && f === 'model') { delete s.dev[id].pole; Object.assign(s.dev[id], armSpecs(v), { src: {}, elbow: 'auto', label: `${v === 'ps1s' ? 'Arm' : 'Pole mount'} for the ${id === 'armOled' ? '27" OLED' : '27" Nitro'}` }); } if (path === 'desk.min') s.desk.height = Math.max(v, s.desk.height); if (path === 'desk.max') s.desk.height = Math.min(v, s.desk.height);
+      if (r === 'cables' && f === 'on' && v) this.fillLengths(s); if (path.endsWith('.mount')) this.remount(s); if (path === 'desk.min') s.desk.height = Math.max(v, s.desk.height); if (path === 'desk.max') s.desk.height = Math.min(v, s.desk.height);
     }, { commit: done });
   },
   /** Things lying in a tray travel with it. */
   carry(s, id, from) { const t = s.dev[id], dx = t.x - from.dev[id].x, dz = t.z - from.dev[id].z; for (const k in s.dev) { const v = s.dev[k], p = from.dev[k]; if (k === id || !p || !K.isUnder(v) || v.kind === 'tray') continue; if (Math.abs(p.x - from.dev[id].x) < t.dims.w / 2 && Math.abs(p.z - from.dev[id].z) < t.dims.d / 2 && v.x === p.x && v.z === p.z) { v.x += dx; v.z += dz; } } },
   fillLengths(s) { const t = clone(s); planLengths(t); for (const k in s.cables) s.cables[k].len ??= t.cables[k].len; },
-  remount(s) { const m = s.dev.micarm, x = s.seat.x; Object.assign(m, { left: { pos: -1, inUse: { x: x - 9.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } }, right: { pos: 11, inUse: { x: x + 12, y: 11, z: 16 }, park: { x: 31, y: 24, z: 6 } }, rear: { pos: 11.6, inUse: { x: x + 11, y: 10.5, z: 14 }, park: { x: 12.5, y: 12, z: -5 } } }[m.mount]); },
+  remount(s) { const m = s.dev.micarm, x = s.seat.x; Object.assign(m, { left: fresh().dev.micarm, right: { pos: 11, inUse: { x: x + 12, y: 11, z: 16 }, park: { x: 31, y: 24, z: 6 } }, rear: { pos: 19.2, inUse: { x: x + 14, y: 10.5, z: 14 }, park: { x: 20.3, y: 14, z: -4 } } }[m.mount]); planLengths(s); },
   /** Run an edit. commit:false is a live drag; the undo step is recorded once at the end. */
   change(fn, { commit = true, only = null } = {}) { this.prev ??= clone(this.s); fn(this.s); for (const m of ['nitro', 'oled']) K.clampToArm(this.s, m); if (commit) this.commit(); else this.live(only); },
   live(only) { this.scene.view.layer = this.ui.tab === 'steps' ? this.layer() : null; this.scene.sync(this.s, only); this.R = this.scene.routes; this.marks(); this.dirty = true; },
@@ -82,9 +86,9 @@ const app = window.desk = {
   wake() { this.scene.reset(); },
 
   // ---- layouts
-  get(key) { const [t, id] = key.split(':'); return t === 'preset' ? fresh(id) : upgrade(this.layouts.find(l => l.id === id)?.state ?? this.s); },
-  cache: {}, summaryOf(key) { if (key.startsWith('preset') && this.cache[key]) return this.cache[key]; const s = this.get(key); s.units = this.s.units; const R = routeAll(s), l = this.layouts.find(q => 'saved:' + q.id === key), o = { rows: P.summary(s, R, P.checks(s, R)), thumb: l?.thumb }; if (key.startsWith('preset')) this.cache[key] = o; return o; },
-  load(key, fromScratch) { const s = this.get(key); if (key.startsWith('preset:') && !fromScratch) planLengths(keepMeasured(this.s, s)); s.units = this.s.units; s.light = clone(this.s.light); this.hist.push(JSON.stringify(this.s)); this.fut = []; this.s = s; this.sel = this.selCable = null; this.scene.view.cables = null; if (this.scene.view.mode === 'isolate') this.scene.view.mode = 'real'; this.clearLines(); this.handles(); this.relight(); this.refresh(); this.outline(); this.toast(`Showing ${s.name}`); },
+  get(key) { return key === 'default' ? fresh() : upgrade(this.layouts.find(l => 'saved:' + l.id === key)?.state ?? this.s); },
+  summaryOf(key) { const s = this.get(key); s.units = this.s.units; const R = routeAll(s), l = this.layouts.find(q => 'saved:' + q.id === key), o = { rows: P.summary(s, R, P.checks(s, R)), thumb: l?.thumb }; return o; },
+  load(key, fromScratch) { const s = this.get(key); if (key === 'default' && !fromScratch) planLengths(keepMeasured(this.s, s)); s.units = this.s.units; s.light = clone(this.s.light); this.hist.push(JSON.stringify(this.s)); this.fut = []; this.s = s; this.sel = this.selCable = null; this.scene.view.cables = null; if (this.scene.view.mode === 'isolate') this.scene.view.mode = 'real'; this.clearLines(); this.handles(); this.relight(); this.refresh(); this.outline(); this.toast(`Showing ${s.name}`); },
   thumb() { const c = document.createElement('canvas'), v = $('view'); c.width = 360; c.height = 225; const k = Math.max(360 / v.width, 225 / v.height); c.getContext('2d').drawImage(v, (360 - v.width * k) / 2, (225 - v.height * k) / 2, v.width * k, v.height * k); return c.toDataURL('image/jpeg', .72); },
   async save() { const name = ($('lname')?.value || this.s.name).trim() || 'My layout'; this.s.name = name; const old = this.layouts.find(l => l.name === name), l = { id: old?.id ?? 'l' + Date.now().toString(36), name, at: Date.now(), state: clone(this.s), thumb: this.thumb() }; this.layouts = [l, ...this.layouts.filter(q => q !== old)]; store.set('desk-layouts', this.layouts); $('name').textContent = name; let where = ''; if (this.db) try { await this.db.doc('layouts/' + l.id).set({ name, at: l.at, thumb: l.thumb, json: JSON.stringify(l.state) }); } catch { where = ' in this browser only'; } this.toast(`Saved ${name}${where}`); this.ui.draw(); },
   async forget(id) { const l = this.layouts.find(q => q.id === id); this.layouts = this.layouts.filter(q => q.id !== id); store.set('desk-layouts', this.layouts); this.ui.draw(); if (this.db) try { await this.db.doc('layouts/' + id).delete(); } catch { this.toast('Could not delete the online copy'); return; } this.toast(`Deleted ${l?.name ?? 'layout'}`); },
@@ -98,7 +102,7 @@ const app = window.desk = {
       portrait: () => this.change(s => { const m = s.dev[id]; m.rz = Math.abs(m.rz % 180) > 45 ? 0 : 90; const low = Math.min(...K.boxes(s, id).flatMap(K.corners).map(c => c[1])); if (low < 1) m.y += 1 - low; }), mic: () => this.swing(+v),
       isolate: () => { const q = this.scene.view; q.mode = 'isolate'; q.cables = this.cablesOf(id); this.scene.paint(); this.legend(); this.setXray(.8); }, step: () => this.showStep(+v), trace: () => { this.trace = this.trace === id ? null : id; this.live(); this.ui.draw(); if (this.trace) this.follow(id); else this.goto(this.scene.view.layer.q.cam); }, mode: () => { const q = this.scene.view; q.mode = v; if (v === 'isolate' && !q.cables) { q.cables = this.sel ? this.cablesOf(this.sel) : null; if (!q.cables?.length) { this.toast('Select a cable or device first'); q.mode = 'real'; } } this.scene.paint(); this.legend(); this.ui.draw(); }, follow: () => this.follow(id),
       dup: () => this.change(s => { let n = 2; const k = id.split('#')[0]; while (s.dev[`${k}#${n}`]) n++; const q = `${k}#${n}`, o = s.dev[id]; s.dev[q] = { ...clone(o), label: `${label(s, k)} ${n}` }; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [3, 0], [-3, 0], [-4, 0], [-5, 0], [-6, 0]]) { s.dev[q].x = o.x + dx * (o.dims.w + .5); s.dev[q].z = o.z + dz * (o.dims.d + .5); if (!K.collisions(s, q).length) break; } this.sel = q; }), del: () => { this.sel = null; this.change(s => { delete s.dev[id]; }); },
-      home: () => this.change(s => { const d = fresh('portrait').dev[id]; if (d) s.dev[id] = d; }), reset: () => this.load('preset:portrait', true), via: () => { this.change(s => { const r = this.R[id], U = r.U, i = Math.floor(U.length / 2), p = K.lerp(U[Math.max(0, i - 1)].slice(0, 3), U[i], .5); s.cables[id].via.push([p[0], Math.min(9, p[2] + 2)]); }); this.handles(); this.goto('under'); }, unvia: () => { this.change(s => { s.cables[id].via.pop(); }); this.handles(); },
+      home: () => this.change(s => { const d = fresh().dev[id]; if (d) s.dev[id] = d; }), reset: () => this.load('default', true), via: () => { this.change(s => { const r = this.R[id], U = r.U, i = Math.floor(U.length / 2), p = K.lerp(U[Math.max(0, i - 1)].slice(0, 3), U[i], .5); s.cables[id].via.push([p[0], Math.min(9, p[2] + 2)]); }); this.handles(); this.goto('under'); }, unvia: () => { this.change(s => { s.cables[id].via.pop(); }); this.handles(); },
       plan: () => { this.change(s => planLengths(s)); this.toast('Lengths planned for this layout'); }, tape: () => { this.tape = this.tape ? null : []; this.ui.draw(); }, clear: () => { this.clearLines(); this.ui.draw(); }, pair: () => { const [p, q] = this.pair; if (p === q) return; const g = P.gapBetween(S, p, q); this.clearLines(); this.line(g.a, g.b, P.fmt(S, g.d, 2)); this.ui.draw(); }, light: () => { this.change(s => { s.light.preset = v; }); this.relight(); this.live(); this.ui.draw(); },
       clean: () => { const on = document.body.classList.toggle('clean'); $('show').hidden = !on; this.onPanel(); }, save: () => this.save(), load: () => this.load(v), forget: () => this.forget(v), shot: () => this.shot(), copylist: () => this.copyList(),
     }; F[a]?.();
@@ -153,7 +157,7 @@ function pointer() {
 async function start() {
   const bar = $('loadBar'); let n = 0; const step = () => { bar.style.width = `${Math.min(96, 8 + ++n * 14)}%`; }; step();
   const scene = app.scene = new Scene3D($('view'), 'tex/'); app.cam = scene.cam; await scene.load(step); $('loadText').textContent = 'Placing your equipment'; await new Promise(r => setTimeout(r, 30));
-  const cur = store.get('desk-current'); app.s = cur?.v === 1 && !params.has('fresh') ? upgrade(cur) : fresh('portrait'); if (app.s && cur?.stack?.on && !params.has('fresh')) planLengths(unstack(app.s, fresh('portrait'))); app.layouts = store.get('desk-layouts') ?? []; scene.state = app.s; scene.q = params.get('q') ?? store.get('desk-quality') ?? 'high'; if (!QUALITY[scene.q]) scene.q = 'high'; app.manualQ = params.has('q') || !!store.get('desk-quality');
+  const cur = store.get('desk-current'); app.s = cur?.dev && !params.has('fresh') ? upgrade(cur) : fresh(); app.layouts = store.get('desk-layouts') ?? []; scene.state = app.s; scene.q = params.get('q') ?? store.get('desk-quality') ?? 'high'; if (!QUALITY[scene.q]) scene.q = 'high'; app.manualQ = params.has('q') || !!store.get('desk-quality');
   scene.sizes = [innerWidth, innerHeight]; app.lit = app.s.light.preset; scene.setLight(app.s.light); scene.setQuality(scene.q); app.ctl = new OrbitControls(scene.cam, $('view')); Object.assign(app.ctl, { enableDamping: true, dampingFactor: .09, minDistance: 6, maxDistance: 190, zoomToCursor: true }); scene.baseFov = 34; scene.fit(); { const [p, t] = CAMS.left.at(app.s); scene.cam.position.set(...p); app.ctl.target.set(...t); app.ctl.update(); } step();
   app.ui = new UI(app); app.shiftTo = [0, 0]; app.refresh(); pointer(); step(); $('height').addEventListener('input', e => { app.change(s => { s.desk.height = +e.target.value; }, { commit: false, only: k => k === 'main' }); $('heightOut').textContent = P.fmt(app.s, app.s.desk.height); app.outline(); }); $('height').addEventListener('change', () => app.commit()); $('xray').addEventListener('input', e => app.setXray(+e.target.value));
   addEventListener('resize', () => { scene.resize(innerWidth, innerHeight); scene.fit(); app.onPanel(); }); if (innerWidth > 1180) app.ui.open('equipment'); app.online();

@@ -1,6 +1,6 @@
 // desk-configurator/js/plan.js
 // Turns a layout into advice: warnings, measurements, shopping list, install steps.
-import { KINDS, TYPES, ARMS, TRAY, label } from './state.js';
+import { KINDS, TYPES, TRAY, label } from './state.js';
 import * as K from './kin.js';
 import { routeOne, portUse, port, active, spineEnds, clipping, recommend } from './cables.js';
 const { add, sub, mul, dot, dist, lerp, clamp } = K;
@@ -38,7 +38,7 @@ export function checks(s, R) {
   for (const [c, b] of clipping(s, R)) push('bad', `${s.cables[c].label} cable runs through ${b === 'frame' ? 'the desk frame' : b === 'desktop' ? 'the desktop' : L(b)}`, 'Add a routing point or change where it drops over the edge.', { cable: c });
   for (const id in s.dev) {
     const v = s.dev[id]; if (v.kind !== 'arm' || v.hide) continue; const a = K.solveArm(s, id), m = L(v.mon);
-    if (a.need > .05) push('bad', `${L(id)} is ${f(a.need)} too short`, `The mount point needs to sit ${f(a.want[1])} above the desk. The ${ARMS[v.model].short} tops out at ${f(v.hMax + v.riser)}. The red section of post is the extra height you would have to add.`, { dev: id });
+    if (a.need > .05) push('bad', `${L(id)} is ${f(a.need)} too short`, `The mount point needs to sit ${f(a.want[1])} above the desk. The arm tops out at ${f(v.hMax + v.riser)}. The red section of post is the extra height you would have to add.`, { dev: id });
     if (a.low > .05) push('warn', `${m} sits lower than its arm can go`, `Raise it ${f(a.low)}, or lower the arm's minimum height if yours goes lower.`, { dev: id });
     if (a.far > .05) push('bad', `${m} is out of its arm's reach`, `${f(a.far)} too far from the clamp.`, { dev: id });
     if (a.near > .05) push('warn', `${m} is too close to its arm post`, 'The arm cannot fold that tightly. Move the clamp sideways.', { dev: id });
@@ -114,7 +114,6 @@ export function measures(s, R) {
 export function shopping(s, R) {
   const buy = [], reuse = [], v = s.dev, f = x => fmt(s, x), ids = Object.keys(R).filter(k => k !== '$');
   if (!v.pad.hide) buy.push({ n: 1, t: `Cloth mouse pad, ${f(v.pad.dims.w)} × ${f(v.pad.dims.d)}`, why: 'You have not bought this yet.' });
-  for (const id in v) if (v[id].model === 'v001t' && !v[id].hide) buy.push({ n: 1, t: 'VIVO STAND-V001TW white pole mount, 31 in pole', why: `Holds the ${label(s, v[id].mon)} up high. Rated ${v[id].load} lb. Get the Extra Tall version.` });
   const pair = ['trayData', 'trayPower'].filter(k => v[k] && !v[k].hide && v[k].dims.w === TRAY.w && v[k].dims.d === TRAY.d).length === 2; if (pair) buy.push({ n: 1, t: 'Delamu metal under-desk tray, 2-pack', why: `Two trays, each about ${f(17)} × ${f(3.5)}. Screws included; none should go in more than ${fmt(s, .75, 2)}.` });
   for (const id in v) if (v[id].kind === 'tray' && !v[id].hide && !(pair && /^tray(Data|Power)$/.test(id))) buy.push({ n: 1, t: `Open cable tray, inside at least ${f(v[id].dims.w)} × ${f(v[id].dims.d)} × ${f(v[id].dims.h)}`, why: `${label(s, id)}. Clamp-on or screw-in with removable basket.` });
   const loops = ids.filter(k => R[k].coil).length, clips = ids.reduce((n, k) => n + R[k].clips.length, 0);
@@ -157,7 +156,7 @@ export function steps(s, R) {
     ['Add the power strip and hub', 'under', [...spots(2), 'Use one strip only. Never plug a second strip into it.', active(s, 'main') && (s.spine.on ? 'Feed the main power cable through the spine behind the right leg.' : 'Strap the main power cable to the upper part of the right leg, then let it hang in a loose loop to the outlet. Never strap it to the part that slides.'), 'Plug in, lower the desk to a comfortable height, then unplug the wall end again until the last step.']],
     ['Clamp the monitor arms', 'left', [...arms.map(a => `${label(s, a)}: clamp centre ${f(v[a].x + W)} from the left edge, on the rear edge.`), 'Tighten the clamps before anything hangs on them.', ...arms.map(a => [a, K.solveArm(s, a).need]).filter(q => q[1] > .05).map(([a, n]) => `Stop here if it cannot reach: the ${label(s, a).toLowerCase()} is ${f(n)} too short for this layout. Lower the screen or fit a taller post.`)]],
     ['Place the PC', 'rear', [...spots(4), on('pc') && `That leaves ${f(v.pc.z - v.pc.dims.d / 2 + Z + s.desk.wallGap)} to the wall for plugs and air.`]],
-    ['Hang the screens', 'rear', ['oled', 'nitro'].filter(on).map(id => `${label(s, id)}: centre ${f(v[id].y)} above the desk${v[id].rx > 0 ? `, tilted down ${f0(v[id].rx)}°` : ''}${v[id].ry ? `, turned ${f0(Math.abs(v[id].ry))}° inward` : ''}${Math.abs(v[id].rz % 180) > 45 ? ', upright' : ''}. Have someone hold it while you screw it on.`).concat(arms.filter(a => v[a].pole).map(a => `Slide the collar so the mount sits ${f(K.solveArm(s, a).want[1])} above the desk, then lock it with the hex key. It does not float, so set it before you hang the screen. Tighten the tilt bolt firmly.`), on('oled') && on('nitro') ? `Leave ${f(gapBetween(s, 'oled', 'nitro').d)} between the screens.` : [], on('lightbar') ? `Light bar on top of the ${v.lightbar.on === 'oled' ? 'OLED' : 'Nitro'}.` : [], arms.some(a => !v[a].pole) && 'Pixio arm: clip the cables under the sprung arm, leave a loop at the elbow, then feed them through the slot in the lower link and out by the clamp.', arms.some(a => v[a].pole) && 'Pole mount: clip the cables along both links, leave a loop at the joint, then clip them down the pole.')],
+    ['Hang the screens', 'rear', ['oled', 'nitro'].filter(on).map(id => `${label(s, id)}: centre ${f(v[id].y)} above the desk${v[id].rx > 0 ? `, tilted down ${f0(v[id].rx)}°` : ''}${v[id].ry ? `, turned ${f0(Math.abs(v[id].ry))}° inward` : ''}${Math.abs(v[id].rz % 180) > 45 ? ', upright' : ''}. Have someone hold it while you screw it on.`).concat(on('oled') && on('nitro') ? `Leave ${f(gapBetween(s, 'oled', 'nitro').d)} between the screens.` : [], on('lightbar') ? `Light bar on top of the ${v.lightbar.on === 'oled' ? 'OLED' : 'Nitro'}.` : [], 'Line up the bottom edges, then tighten the arms. If a screen sinks, turn the screw on top of its elbow toward +.', 'Clip the cables under the sprung arm, leave a loop at the elbow, then feed them through the slot in the lower link and out by the clamp.')],
     ['Add speakers and Wi-Fi', 'front', spots(6)],
     ['Add the microphone', 'left', [on('micarm') && `Clamp the boom on the ${m.mount} edge, ${m.mount === 'rear' ? f(m.pos + W) + ' from the left edge' : f(m.pos + Z) + ' from the rear edge'}.`, 'Run its cable along the boom, with a loose loop at the elbow.', 'Swing it from your mouth to its folded spot. The cable should never pull.']],
     ['Add keyboard, mouse and controller', 'top', [...all[8].dev.filter(id => v[id].kind !== 'mouse').map(spot)]],

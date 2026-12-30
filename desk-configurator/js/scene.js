@@ -102,19 +102,18 @@ export class Scene3D {
   }
   syncDev(s, id) {
     const v = s.dev[id], k = v.kind, mon = k === 'oled' || k === 'nitro', portrait = mon && Math.abs((((v.rz % 180) + 180) % 180) - 90) < 45, t = s.desk.t;
-    const key = JSON.stringify([k, v.dims, portrait, k === 'pad' && s.padStyle, k === 'arm' && [v.model, v.pole, v.l1, v.l2, v.hinge, v.clampW, v.clampD, t], k === 'micarm' && [v.la, v.lb, t], k === 'hub' && s.hubPorts, k === 'strip' && s.stripOutlets]); let o = this.dev[id];
+    const key = JSON.stringify([k, v.dims, portrait, k === 'pad' && s.padStyle, k === 'arm' && [v.l1, v.l2, v.hinge, v.clampW, v.clampD, t], k === 'micarm' && [v.la, v.lb, t], k === 'hub' && s.hubPorts, k === 'strip' && s.stripOutlets]); let o = this.dev[id];
     if (o?.key !== key) {
       if (o) { o.g.removeFromParent(); o.g.traverse(m => { if (m.geometry && !m.isInstancedMesh) m.geometry.dispose(); }); } let g, P;
-      if (mon) g = Models.monitor(k, v.dims, portrait); else if (k === 'arm') ({ g, P } = (v.pole ? Models.poleMount : Models.monitorArm)(v, t)); else if (k === 'micarm') ({ g, P } = Models.micBoom(v, t));
+      if (mon) g = Models.monitor(k, v.dims, portrait); else if (k === 'arm') ({ g, P } = Models.monitorArm(v, t)); else if (k === 'micarm') ({ g, P } = Models.micBoom(v, t));
       else g = { pc: () => Models.pc(v.dims), keyboard: () => Models.keyboard(v.dims), pad: () => Models.mousePad(v.dims, s.padStyle), mouse: () => Models.mouse(v.dims), dock: () => Models.dock(v.dims), speaker: () => Models.speaker(v.dims, id !== 'spkL'), controller: () => Models.gamepad(v.dims), mesh: () => Models.wifi(v.dims), lightbar: () => Models.lightBar(v.dims), tray: () => Models.tray(v.dims, K.TRAY_GAP), hub: () => Models.hub(v.dims, s.hubPorts), strip: () => Models.strip(v.dims, s.stripOutlets), brick: () => Models.brick(v.dims), ctrlbox: () => Models.controlBox(v.dims), handset: () => Models.handset(v.dims), clip: () => Models.parkClip(v.dims) }[k]();
       g.traverse(m => { m.userData.dev = id; }); this.desk.add(g); o = this.dev[id] = { g, P, key };
     }
     o.g.visible = !this.off(id) && !(k === 'lightbar' && s.dev[v.on].hide) && !(k === 'arm' && s.dev[v.mon].hide); if (!o.g.visible) return; const at = (q, p, ry = 0, rz = 0) => { q.position.copy(v3(p)); q.rotation.set(0, ry, rz, 'YXZ'); }, yaw = (a, b) => Math.atan2(-(b[2] - a[2]), b[0] - a[0]);
     if (k === 'arm') {
       const a = K.solveArm(s, id), P = o.P, A = K.ARM, B = a.B, up = [0, 1, 0], y = q => [B[0], q, B[2]], fwd = f => ({ u: [f, up, K.cross(f, up)] }), put3 = (n, p, f) => this.place3(P[n], { p, ...fwd(f) });
-      at(P.clamp, y(0)); P.riser.visible = a.need > .02; at(P.riser, y(A.plate)); P.riser.scale.y = Math.max(.01, a.need); at(P.post, y(A.plate + a.need));
-      if (a.pole) { const h = a.hy - A.drop; put3('collar', y(h), a.f); put3('l1', y(h), a.f); put3('joint', a.E, a.e); put3('l2', a.E, a.e); put3('knuckle', a.J, a.e); }
-      else { P.post.scale.y = A.link + a.rise - A.plate - a.need; put3('l1', y(A.link + a.rise), a.f); put3('elbow', [a.E[0], A.block + a.rise, a.E[2]], a.e); const c = Math.cos(a.q.pitch * H / 90), n = Math.sin(a.q.pitch * H / 90), d = K.add(K.mul(a.e, c), [0, n, 0]); this.place3(P.l2, { p: a.H, u: [d, K.add(K.mul(a.e, -n), [0, c, 0]), K.cross(a.e, up)] }); put3('knuckle', a.J, a.e); }
+      at(P.clamp, y(0)); P.riser.visible = a.need > .02; at(P.riser, y(A.plate)); P.riser.scale.y = Math.max(.01, a.need); at(P.post, y(A.plate + a.need)); P.post.scale.y = A.link + a.rise - A.plate - a.need;
+      put3('l1', y(A.link + a.rise), a.f); put3('elbow', [a.E[0], A.block + a.rise, a.E[2]], a.e); const c = Math.cos(a.q.pitch * H / 90), n = Math.sin(a.q.pitch * H / 90), d = K.add(K.mul(a.e, c), [0, n, 0]); this.place3(P.l2, { p: a.H, u: [d, K.add(K.mul(a.e, -n), [0, c, 0]), K.cross(a.e, up)] }); put3('knuckle', a.J, a.e);
       const m = s.dev[v.mon]; this.place3(P.neck, { p: a.T, u: K.axes(m.ry) }); this.place3(P.tilt, { p: a.T, u: K.axes(m.ry, m.rx) }); this.place3(P.plate, { p: a.T, u: a.M.u }); o.solve = a; return;
     }
     if (k === 'micarm') { const m = K.solveMic(s), P = o.P, dr = p => Math.hypot(p[0] - m.B[0], p[2] - m.B[2]), S = [m.B[0], m.y0, m.B[2]], an = (a, b) => Math.atan2(b[1] - a[1], dr(b) - dr(a)); at(P.clamp, m.B, { left: 0, right: Math.PI, rear: -H }[v.mount]); at(P.base, m.B); at(P.l1, S, -m.az, an(S, m.E)); at(P.l2, m.E, -m.az, an(m.E, m.J)); at(P.drop, m.J, -m.az); const z = m.f, x = K.norm(K.cross([0, 1, 0], z)); this.place3(P.mic, { p: m.mic, u: [x, K.cross(z, x), z] }); return; }

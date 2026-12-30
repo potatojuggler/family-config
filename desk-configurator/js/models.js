@@ -74,22 +74,6 @@ export function monitorArm(a, t) {
   part('plate', q => { const s = rrect(4.6, 4.6, .45); for (const i of [-1, 1]) for (const j of [-1, 1]) { const h = new THREE.Path(); h.absarc(i * 1.48, j * 1.48, .1, 0, 7); s.holes.push(h); } put(q, extrude(s, .13, .03, 2, 10), W, 0, 0, .95); put(q, puck(1.1, .2, .06), W, 0, 0, .78, H); for (const i of [-1, 1]) for (const j of [-1, 1]) put(q, cyl(.17, .1, 20), M.steel, i * 1.97, j * 1.97, .92, H); }); return { g, P };
 }
 
-// ---------------------------------------------------------------- VIVO STAND-V001TW, white steel: clamp plate, two-piece 31 in pole, sliding collar, two level links
-export function poleMount(a, t) {
-  const g = group(), P = {}, W = M.white, part = (n, f) => { const q = group(); f(q); bake(q); P[n] = q; q.userData.part = n; g.add(q); }, r = .69, link = (q, L) => { const s = new THREE.Shape(); s.absarc(0, 0, .62, H, 3 * H); s.lineTo(L * .3, -.5); s.lineTo(L * .7, -.5); s.absarc(L, 0, .62, -H, H); s.lineTo(L * .7, .5); s.lineTo(L * .3, .5); s.closePath(); put(q, extrude(s, .92, .1, 4, 28), W, 0, -.46, 0, -H); };
-  part('clamp', q => { put(q, extrude(rrect(a.clampW, 4.2, .3), .24, .05), W, 0, 0, .2, -H); put(q, puck(1.15, .34, .08), W, 0, .24, 0); for (const i of [-1, 1]) for (const j of [-1, 1]) put(q, cyl(.16, .07, 6), M.steel, i * 1.6, .27, .2 + j * 1.5); put(q, box(3, t + 1.2, .2, .05), W, 0, -t / 2 - .1, -2.0); put(q, box(3, .2, a.clampD, .05), W, 0, -t - .68, -1.9 + a.clampD / 2 - .1); for (const x of [-.8, .8]) { put(q, cyl(.38, .14, 28), M.dark, x, -t - .09, -.6); put(q, cyl(.15, .9, 16), M.steel, x, -t - .5, -.6); put(q, cyl(.3, .24, 6), M.dark, x, -t - 1.0, -.6); } });
-  part('riser', q => { put(q, cyl(r + .02, 1, 48), M.riser, 0, .5, 0); });
-  part('post', q => { const L = a.pole; put(q, cyl(r, L, 56), W, 0, L / 2, 0); put(q, cyl(r + .012, .05, 56), M.grey, 0, L / 2, 0); put(q, puck(r + .03, .22, .09), M.whiteSoft, 0, L - .02, 0); });
-  part('collar', q => { put(q, lathe([[r, -.62], [.9, -.62], [.95, -.56], [.95, .56], [.9, .62], [r, .62]], 56), W); put(q, box(.7, .95, .62, .1), W, -1.05, 0, 0); for (const y of [-.25, .25]) put(q, cyl(.13, .7, 6), M.steel, -1.15, y, 0, H); });
-  part('l1', q => { link(q, a.l1); for (const u of [.42, .7]) put(q, box(.5, .34, 1.34, .08), M.whiteSoft, a.l1 * u, 0, 0); });
-  part('joint', q => { put(q, cyl(.6, 2.3, 44), W, 0, -.62, 0); put(q, puck(.6, .1, .04), M.grey, 0, .5, 0); put(q, cyl(.2, .06, 6), M.steel, 0, .62, 0); put(q, cyl(.615, .05, 44), M.grey, 0, -.62, 0); });
-  part('l2', q => { link(q, a.l2); for (const u of [.32, .62]) put(q, box(.5, .34, 1.34, .08), M.whiteSoft, a.l2 * u, 0, 0); });
-  part('knuckle', q => { put(q, cyl(.55, 1.35, 40), W, 0, 0, 0); put(q, cyl(.2, .06, 6), M.steel, 0, .69, 0); });
-  part('neck', q => { put(q, box(.8, .8, 1.2, .1, 4), W, 0, 0, -.6); put(q, cyl(.42, .9, 36), W, 0, 0, 0, 0, 0, H); });
-  part('tilt', q => { for (const x of [-.6, .6]) { put(q, box(.2, .95, 1.2, .08), W, x, 0, .4); put(q, cyl(.24, .12, 6), M.steel, x * 1.24, 0, 0, 0, 0, H); } });
-  part('plate', q => { const s = rrect(4.7, 4.7, .3); for (const v of [1.48, 1.97]) for (const i of [-1, 1]) for (const j of [-1, 1]) { const h = new THREE.Path(); h.absarc(i * v, j * v, .11, 0, 7); s.holes.push(h); } put(q, extrude(s, .1, .02, 2, 10), W, 0, 0, .98); put(q, puck(.95, .16, .05), W, 0, 0, .84, H); for (const i of [-1, 1]) for (const j of [-1, 1]) put(q, cyl(.16, .1, 20), M.steel, i * 1.97, j * 1.97, .94, H); }); return { g, P };
-}
-
 // ---------------------------------------------------------------- microphone + boom
 export function micBoom(a, t) {
   const g = group(), P = {}, part = (n, f) => { const q = group(); f(q); bake(q); P[n] = q; g.add(q); };

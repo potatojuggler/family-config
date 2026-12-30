@@ -36,33 +36,32 @@ const KIND_UNDER = new Set(['tray', 'hub', 'strip', 'brick', 'ctrlbox', 'handset
 export const isUnder = v => KIND_UNDER.has(v.kind);
 
 /** Fixed parts of the arm, inches: plate, short post, cable-channel link, riser tube, elbow block; plan offsets of the hinge and the head swivel. */
-export const ARM = { plate: .3, link: 2.2, linkH: 1.7, block: 6.3, hinge: 1.5, head: .8, neck: 1.2, tilt: 1.1, back: 1.9, drop: 1.25 };   // drop: how far the pole mount's inner link sits below its outer one
+export const ARM = { plate: .3, link: 2.2, linkH: 1.7, block: 6.3, hinge: 1.5, head: .8, neck: 1.2, tilt: 1.1, back: 1.9 };
 const yaw = d => Math.atan2(d[0], d[2]) / R, wrap = d => ((d + 540) % 360) - 180;
 /**
  * Six joints: base swivel, elbow swivel, sprung-arm pitch (the only one that changes height), head swivel, tilt, screen rotation.
  * The sprung arm is a parallelogram, so the head stays upright at any pitch. Solves them for the monitor's pose and reports what is out of range.
  */
 export function solveArm(s, id) {
-  const pole = !!s.dev[id].pole;   // pole mount: two level links on a collar, so the collar's height is the mount height
   const a = s.dev[id], M = pose(s, a.mon), m = s.dev[a.mon], back = mul(M.u[2], -1), hb = norm([back[0], 0, back[2]]);
   const V = add(M.p, mul(back, m.dims.d)), T = add(V, mul(back, ARM.tilt)), J = add(T, mul(hb, ARM.neck)), B = [a.x, 0, -s.desk.d / 2 + ARM.back];
-  const need = Math.max(0, J[1] - a.hMax - a.riser), low = Math.max(0, a.hMin - J[1]), rise = a.riser + need, hy = pole ? clamp(J[1], a.hMin, a.hMax + rise) : a.hinge + rise;
-  const lim = h => Math.asin(clamp((h - a.hinge) / a.l2, -1, 1)), th = pole ? 0 : clamp(Math.asin(clamp((J[1] - hy) / a.l2, -1, 1)), lim(a.hMin), lim(a.hMax)), l2h = pole ? a.l2 : ARM.hinge + a.l2 * Math.cos(th) + ARM.head;
+  const need = Math.max(0, J[1] - a.hMax - a.riser), low = Math.max(0, a.hMin - J[1]), rise = a.riser + need, hy = a.hinge + rise;
+  const lim = h => Math.asin(clamp((h - a.hinge) / a.l2, -1, 1)), th = clamp(Math.asin(clamp((J[1] - hy) / a.l2, -1, 1)), lim(a.hMin), lim(a.hMax)), l2h = ARM.hinge + a.l2 * Math.cos(th) + ARM.head;
   let dx = J[0] - B[0], dz = J[2] - B[2], d = Math.hypot(dx, dz); if (d < .01) { dx = d = .01; dz = 0; }
   const max = a.l1 + l2h, min = Math.abs(a.l1 - l2h), dc = clamp(d, min + 1e-3, max - 1e-3), ux = dx / d, uz = dz / d;
   const k = (dc * dc + a.l1 * a.l1 - l2h * l2h) / (2 * dc), hgt = Math.sqrt(Math.max(0, a.l1 * a.l1 - k * k));
   const el = sgn => [B[0] + ux * k - uz * hgt * sgn, hy, B[2] + uz * k + ux * hgt * sgn], wall = -s.desk.d / 2 - s.desk.wallGap;
   // the 180° stop keeps the lower link in front of its base; the head turns ±90°, so the arm must not point away from the user
-  const cost = e => Math.max(0, wall + 1 - e[2]) * 3 + (pole ? 0 : Math.max(0, B[2] - e[2]) * 2) + Math.max(0, e[2] - J[2]) * 2 + Math.abs(e[2] - (B[2] + J[2]) / 2) * .01;
+  const cost = e => Math.max(0, wall + 1 - e[2]) * 3 + Math.max(0, B[2] - e[2]) * 2 + Math.max(0, e[2] - J[2]) * 2 + Math.abs(e[2] - (B[2] + J[2]) / 2) * .01;
   const c1 = el(1), c2 = el(-1), E = a.elbow === 'left' ? (c1[0] < c2[0] ? c1 : c2) : a.elbow === 'right' ? (c1[0] < c2[0] ? c2 : c1) : cost(c1) <= cost(c2) ? c1 : c2;
-  const e = norm([J[0] - E[0], 0, J[2] - E[2]]), f = norm([E[0] - B[0], 0, E[2] - B[2]]), H = pole ? E : add(E, mul(e, ARM.hinge)), pin = add(H, add(mul(e, a.l2 * Math.cos(th)), [0, a.l2 * Math.sin(th), 0])), Jd = pole ? pin : add(pin, mul(e, ARM.head));
-  const q = { base: yaw(f), elbow: wrap(yaw(e) - yaw(f)), pitch: th / R, height: hy, swivel: wrap(m.ry - yaw(e)), tilt: m.rx, turn: m.rz };
-  return { pole, B, hy, rise, need, low, E, H, pin, e, f, J: Jd, want: J, T, V, back, hb, q, far: Math.max(0, d - max), near: Math.max(0, min - d), wallHit: Math.max(0, wall + .8 - E[2]), stop: pole ? 0 : Math.max(0, Math.abs(q.base) - 90), M };
+  const e = norm([J[0] - E[0], 0, J[2] - E[2]]), f = norm([E[0] - B[0], 0, E[2] - B[2]]), H = add(E, mul(e, ARM.hinge)), pin = add(H, add(mul(e, a.l2 * Math.cos(th)), [0, a.l2 * Math.sin(th), 0])), Jd = add(pin, mul(e, ARM.head));
+  const q = { base: yaw(f), elbow: wrap(yaw(e) - yaw(f)), pitch: th / R, swivel: wrap(m.ry - yaw(e)), tilt: m.rx, turn: m.rz };
+  return { B, hy, rise, need, low, E, H, pin, e, f, J: Jd, want: J, T, V, back, hb, q, far: Math.max(0, d - max), near: Math.max(0, min - d), wallHit: Math.max(0, wall + .8 - E[2]), stop: Math.max(0, Math.abs(q.base) - 90), M };
 }
 /** Turn one joint and carry the monitor along with it. */
 export function setJoint(s, id, name, deg) {
-  const a = s.dev[id], m = s.dev[a.mon], r = solveArm(s, id), q = { ...r.q, [name]: deg }, dir = y => [Math.sin(y * R), 0, Math.cos(y * R)], f = dir(q.base), e = dir(q.base + q.elbow), l2h = r.pole ? a.l2 : ARM.hinge + a.l2 * Math.cos(q.pitch * R) + ARM.head;
-  const E = add(r.B, mul(f, a.l1)), J = add(E, mul(e, l2h)), J1 = [J[0], r.pole ? q.height : r.hy + a.l2 * Math.sin(q.pitch * R), J[2]], d = sub(J1, r.want); m.x += d[0]; m.y += d[1]; m.z += d[2];
+  const a = s.dev[id], m = s.dev[a.mon], r = solveArm(s, id), q = { ...r.q, [name]: deg }, dir = y => [Math.sin(y * R), 0, Math.cos(y * R)], f = dir(q.base), e = dir(q.base + q.elbow), l2h = ARM.hinge + a.l2 * Math.cos(q.pitch * R) + ARM.head;
+  const E = add(r.B, mul(f, a.l1)), J = add(E, mul(e, l2h)), J1 = [J[0], r.hy + a.l2 * Math.sin(q.pitch * R), J[2]], d = sub(J1, r.want); m.x += d[0]; m.y += d[1]; m.z += d[2];
   a.elbow = 'left'; const g = solveArm(s, id).E; if (dist(g, [E[0], g[1], E[2]]) > .05) a.elbow = 'right';   // stay on the same side of the fold
 }
 export const armOf = (s, mon) => Object.keys(s.dev).find(k => s.dev[k].kind === 'arm' && s.dev[k].mon === mon);
@@ -111,12 +110,9 @@ export function boxes(s, id) {
   const v = s.dev[id]; if (!v || v.hide) return [];
   if (v.kind === 'arm') {
     const r = solveArm(s, id), yl = ARM.link + r.rise + ARM.linkH / 2, z0 = -s.desk.d / 2, t = s.desk.t, at = (p, y) => [p[0], y, p[2]];
-    const clampB = [box(I, [v.x, -t - .55, z0 + v.clampD / 2], [1.5, .55, v.clampD / 2], 'under'), box(I, [v.x, -t / 2, z0 - .16], [1.5, t / 2 + .3, .14], 'spine')], y1 = r.hy - ARM.drop;
-    if (r.pole) return [box(I, [v.x, .16, z0 + 2.1], [v.clampW / 2, .15, 2.1], 'clamp'), box(I, [v.x, (v.pole + r.rise) / 2 + .2, r.B[2]], [.68, (v.pole + r.rise) / 2, .68], 'post'), box(I, [v.x, y1, r.B[2]], [.95, .7, .95], 'collar'),
-      segBox(at(r.B, y1), at(r.E, y1), .95, 1.25, 'link1'), box(I, [r.E[0], r.hy - ARM.drop / 2, r.E[2]], [.66, ARM.drop / 2 + .5, .66], 'joint'), segBox(r.E, r.pin, .95, 1.25, 'link2'), segBox(r.J, r.T, 1.4, 1.3, 'head'), segBox(r.T, r.V, 1.2, 1.6, 'head'), ...clampB];
     return [box(I, [r.B[0], .16, z0 + 2.4], [v.clampW / 2, .15, 2.4], 'clamp'), box(I, [r.B[0], yl / 2 + .2, r.B[2]], [.72, yl / 2 - .1, .72], 'post'),
       segBox(at(r.B, yl), add(at(r.E, yl), mul(r.f, .75)), ARM.linkH, 1.55, 'link1'), box(I, [r.E[0], (yl + r.hy) / 2, r.E[2]], [.76, (r.hy - yl) / 2, .76], 'riser'), segBox(add(at(r.E, r.hy - .8), mul(r.e, -.7)), at(r.H, r.hy - .8), 2.6, 1.5, 'elbow'), segBox(r.H, r.pin, 1.9, 1.55, 'link2'), segBox(r.J, r.T, 1.4, 1.4, 'head'), segBox(r.T, r.V, 1.2, 1.6, 'head'),
-      ...clampB];
+      box(I, [v.x, -t - .55, z0 + v.clampD / 2], [1.5, .55, v.clampD / 2], 'under'), box(I, [v.x, -t / 2, z0 - .16], [1.5, t / 2 + .3, .14], 'spine')];
   }
   if (v.kind === 'micarm') {
     const r = solveMic(s), t = s.desk.t, out = v.mount === 'rear' ? [0, 0, -1] : [v.mount === 'left' ? -1 : 1, 0, 0], u = [Math.abs(out[0]) ? 1.1 : .9, 0, Math.abs(out[2]) ? 1.1 : .9];
