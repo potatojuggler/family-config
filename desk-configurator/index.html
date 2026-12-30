@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desk setup planner</title>
+<meta name="claude:search" content="A 3D desk planner: a walnut standing desk with stacked monitors, a glass gaming PC, speakers, a mic arm and every cable modelled to scale. Drag equipment, raise the desk, look underneath, follow single cables and their spare length, compare saved layouts and get a shopping list. Works like a product configurator or digital twin.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="app.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D view of the desk. Drag equipment to move it, drag the background to orbit."></canvas>
+<div id="marks" aria-hidden="true"></div>
+<div id="load"><p id="loadText">Building your desk</p><div><i id="loadBar"></i></div></div>
+<header id="top">
+  <h1 id="name">Desk setup planner</h1>
+  <nav id="tabs" aria-label="Panels"></nav>
+  <div class="acts">
+    <button id="undo" title="Undo (Ctrl+Z)">Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    <button id="shot">Save image</button><button id="hide" title="Hide everything (H)">Hide panels</button>
+    <claude-share></claude-share>
+  </div>
+</header>
+<button id="show" hidden>Show panels</button>
+<aside id="panel" hidden><div id="phead"><h2 id="ptitle"></h2><button id="pclose">Close</button></div><div id="pbody"></div></aside>
+<div id="legend" hidden></div>
+<footer id="dock">
+  <button id="status"></button>
+  <label class="rng" for="height"><span>Desk height</span><input id="height" type="range" step="0.1"><output id="heightOut"></output></label>
+  <label class="rng" for="xray"><span>X-ray</span><input id="xray" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <div class="seg" id="cams" role="group" aria-label="Camera"></div>
+</footer>
+<div id="toast" role="status"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+// desk-configurator/test/logic.mjs
+// node test/logic.mjs — checks the default and preset layouts, cable lengths and height travel.
+import assert from 'node:assert/strict';
+import { baseState, PRESETS } from '../js/state.js';
+import * as K from '../js/kin.js';
+import * as C from '../js/cables.js';
+const show = process.argv.includes('-v');
+for (const [k, p] of Object.entries(PRESETS)) {
+  const s = baseState(); p.apply(s); K.applyStack(s); C.planLengths(s);
+  for (const plugged of [false, true]) for (const use of [0, .5, 1]) {
+    s.controllerPlugged = plugged; s.dev.micarm.use = use;
+    const col = K.collisions(s), R = C.routeAll(s), clip = C.clipping(s, R);
+    if (show && use === 1 && !plugged) {
+      console.log('==', k); for (const a of ['armOled', 'armNitro']) { const r = K.solveArm(s, a); console.log(a, 'J', r.want.map(v => +v.toFixed(1)), 'E', r.E.map(v => +v.toFixed(1)), 'need', r.need.toFixed(2), 'far', r.far.toFixed(2), 'wall', r.wallHit.toFixed(2), 'th', r.th.toFixed(0)); }
+      for (const id in R) if (id !== '$') { const r = R[id]; console.log(id.padEnd(11), 'route', r.L0.toFixed(1).padStart(6), 'len', r.len.toFixed(0).padStart(4), 'slack', r.slack.toFixed(1).padStart(6), 'drawn', C.plen(r.pts).toFixed(1).padStart(6), r.status, r.over ? 'OVER' : '', r.bulky ? 'BULKY' : '', (r.turns ?? 0).toFixed(1)); }
+    }
+    if (col.length || clip.length) console.log(k, { plugged, use }, 'collisions', col.map(c => c.slice(0, 2).join('×') + ' ' + c[2].toFixed(2)), 'clips', clip.map(c => c[0] + '×' + c[1] + '@' + c[2].map(v => v.toFixed(1))));
+    if (!show) { assert.deepEqual(col, []); assert.deepEqual(clip, []); }
+  }
+}
+import * as P from '../js/plan.js';
+{ // moving a device spends slack without changing cable length; too far unplugs it
+  const s = baseState(); K.applyStack(s); C.planLengths(s); const a = C.routeAll(s).kb; s.dev.keyboard.z -= 3; const b = C.routeAll(s).kb;
+  assert.equal(a.len, b.len); assert.ok(b.slack > a.slack + 2); assert.ok(Math.abs(C.plen(b.pts) - b.len) < 1);
+  s.cables.kb.own = 24; const t = C.routeAll(s).kb; assert.equal(t.status, 'short'); assert.ok(Math.abs(C.plen(t.pts) - 24) < 1);
+}
+{ // the main cable survives the full height range on the spine, and is flagged when the spine is short
+  const s = baseState(); K.applyStack(s); C.planLengths(s); const L = [24, 36, 50].map(h => { s.desk.height = h; const r = C.routeAll(s); assert.deepEqual(C.clipping(s, r), []); return r.main.slack; });
+  assert.ok(Math.max(...L) - Math.min(...L) < 1.5, L.join()); s.spine.len = 40; assert.ok(P.checks(s, C.routeAll(s)).some(c => /spine/.test(c.title)));
+}
+{ // stacked needs more height than the published arm range; portrait does not
+  const mk = k => { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); return s; };
+  assert.ok(K.solveArm(mk('stacked'), 'armNitro').need > 5); assert.equal(K.solveArm(mk('portrait'), 'armNitro').need, 0);
+  const s = mk('stacked'); s.holdArms = true; K.clampToArm(s, 'nitro'); assert.ok(K.solveArm(s, 'armNitro').need < .01);
+}
+if (show) for (const k in PRESETS) { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); const R = C.routeAll(s); console.log('\n##', k); for (const c of P.checks(s, R)) console.log(c.sev, '|', c.title, '|', c.text); if (k === 'stacked') { for (const m of P.measures(s, R)) console.log(m.g, '|', m.label, '|', m.val?.toFixed?.(2) ?? m.val, m.src); console.log(P.shopping(s, R).buy.map(b => `${b.n}× ${b.t} — ${b.why}`).join('\n')); console.log(P.steps(s, R).join('\n')); console.log(P.barReport(s)); } }
+console.log('logic ok');
