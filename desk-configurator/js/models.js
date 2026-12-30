@@ -74,16 +74,16 @@ export function monitorArm(a, t) {
   part('plate', q => { const s = rrect(4.6, 4.6, .45); for (const i of [-1, 1]) for (const j of [-1, 1]) { const h = new THREE.Path(); h.absarc(i * 1.48, j * 1.48, .1, 0, 7); s.holes.push(h); } put(q, extrude(s, .13, .03, 2, 10), W, 0, 0, .95); put(q, puck(1.1, .2, .06), W, 0, 0, .78, H); for (const i of [-1, 1]) for (const j of [-1, 1]) put(q, cyl(.17, .1, 20), M.steel, i * 1.97, j * 1.97, .92, H); }); return { g, P };
 }
 
-// ---------------------------------------------------------------- HUANUO HNCM9, black steel: clamp plate, two-piece 39 in pole, sliding collar, two level links
+// ---------------------------------------------------------------- VIVO STAND-V001TW, white steel: clamp plate, two-piece 31 in pole, sliding collar, two level links
 export function poleMount(a, t) {
-  const g = group(), P = {}, W = M.powder, part = (n, f) => { const q = group(); f(q); bake(q); P[n] = q; q.userData.part = n; g.add(q); }, r = .69, link = (q, L) => { const s = new THREE.Shape(); s.absarc(0, 0, .62, H, 3 * H); s.lineTo(L * .3, -.5); s.lineTo(L * .7, -.5); s.absarc(L, 0, .62, -H, H); s.lineTo(L * .7, .5); s.lineTo(L * .3, .5); s.closePath(); put(q, extrude(s, .92, .1, 4, 28), W, 0, -.46, 0, -H); };
+  const g = group(), P = {}, W = M.white, part = (n, f) => { const q = group(); f(q); bake(q); P[n] = q; q.userData.part = n; g.add(q); }, r = .69, link = (q, L) => { const s = new THREE.Shape(); s.absarc(0, 0, .62, H, 3 * H); s.lineTo(L * .3, -.5); s.lineTo(L * .7, -.5); s.absarc(L, 0, .62, -H, H); s.lineTo(L * .7, .5); s.lineTo(L * .3, .5); s.closePath(); put(q, extrude(s, .92, .1, 4, 28), W, 0, -.46, 0, -H); };
   part('clamp', q => { put(q, extrude(rrect(a.clampW, 4.2, .3), .24, .05), W, 0, 0, .2, -H); put(q, puck(1.15, .34, .08), W, 0, .24, 0); for (const i of [-1, 1]) for (const j of [-1, 1]) put(q, cyl(.16, .07, 6), M.steel, i * 1.6, .27, .2 + j * 1.5); put(q, box(3, t + 1.2, .2, .05), W, 0, -t / 2 - .1, -2.0); put(q, box(3, .2, a.clampD, .05), W, 0, -t - .68, -1.9 + a.clampD / 2 - .1); for (const x of [-.8, .8]) { put(q, cyl(.38, .14, 28), M.dark, x, -t - .09, -.6); put(q, cyl(.15, .9, 16), M.steel, x, -t - .5, -.6); put(q, cyl(.3, .24, 6), M.dark, x, -t - 1.0, -.6); } });
   part('riser', q => { put(q, cyl(r + .02, 1, 48), M.riser, 0, .5, 0); });
-  part('post', q => { const L = a.pole; put(q, cyl(r, L, 56), W, 0, L / 2, 0); put(q, cyl(r + .012, .05, 56), M.grey, 0, L / 2, 0); put(q, puck(r + .03, .22, .09), M.black, 0, L - .02, 0); });
+  part('post', q => { const L = a.pole; put(q, cyl(r, L, 56), W, 0, L / 2, 0); put(q, cyl(r + .012, .05, 56), M.grey, 0, L / 2, 0); put(q, puck(r + .03, .22, .09), M.whiteSoft, 0, L - .02, 0); });
   part('collar', q => { put(q, lathe([[r, -.62], [.9, -.62], [.95, -.56], [.95, .56], [.9, .62], [r, .62]], 56), W); put(q, box(.7, .95, .62, .1), W, -1.05, 0, 0); for (const y of [-.25, .25]) put(q, cyl(.13, .7, 6), M.steel, -1.15, y, 0, H); });
-  part('l1', q => { link(q, a.l1); for (const u of [.42, .7]) put(q, box(.5, .34, 1.34, .08), M.black, a.l1 * u, 0, 0); });
+  part('l1', q => { link(q, a.l1); for (const u of [.42, .7]) put(q, box(.5, .34, 1.34, .08), M.whiteSoft, a.l1 * u, 0, 0); });
   part('joint', q => { put(q, cyl(.6, 2.3, 44), W, 0, -.62, 0); put(q, puck(.6, .1, .04), M.grey, 0, .5, 0); put(q, cyl(.2, .06, 6), M.steel, 0, .62, 0); put(q, cyl(.615, .05, 44), M.grey, 0, -.62, 0); });
-  part('l2', q => { link(q, a.l2); for (const u of [.32, .62]) put(q, box(.5, .34, 1.34, .08), M.black, a.l2 * u, 0, 0); });
+  part('l2', q => { link(q, a.l2); for (const u of [.32, .62]) put(q, box(.5, .34, 1.34, .08), M.whiteSoft, a.l2 * u, 0, 0); });
   part('knuckle', q => { put(q, cyl(.55, 1.35, 40), W, 0, 0, 0); put(q, cyl(.2, .06, 6), M.steel, 0, .69, 0); });
   part('neck', q => { put(q, box(.8, .8, 1.2, .1, 4), W, 0, 0, -.6); put(q, cyl(.42, .9, 36), W, 0, 0, 0, 0, 0, H); });
   part('tilt', q => { for (const x of [-.6, .6]) { put(q, box(.2, .95, 1.2, .08), W, x, 0, .4); put(q, cyl(.24, .12, 6), M.steel, x * 1.24, 0, 0, 0, 0, H); } });
@@ -210,7 +210,9 @@ export function tray({ w, h, d }, drop) {
   const g = group(), r = .07, W = w / 2, D = d / 2, rod = (a, b, q = r) => { const v = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), m = put(g, cyl(q, v.length(), 8), M.powder, ...a.map((x, i) => (x + b[i]) / 2)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); };
   const n = Math.round(w / 1.1); for (let i = 0; i <= n; i++) { const x = -W + w * i / n; put(g, tube([[x, 0, -D], [x, -h + .5, -D], [x, -h + .12, -D + .14], [x, -h, -D + .5], [x, -h, 0], [x, -h, D - .5], [x, -h + .12, D - .14], [x, -h + .5, D], [x, -h * .35, D]], .05, 36, 6), M.powder); }
   for (const [y, z] of [[0, -D], [-h / 2, -D], [-h, -D + .7], [-h, 0], [-h, D - .7], [-h * .7, D], [-h * .35, D]]) rod([-W, y, z], [W, y, z]);
-  for (const x of [-W + 1.6, W - 1.6]) { put(g, box(1.0, .1, d - .4, .03), M.powder, x, drop - .06, 0); put(g, box(1.0, drop + .3, .1, .03), M.powder, x, drop / 2 - .15, -D + .06); put(g, box(1.0, drop + h * .35 + .1, .1, .03), M.powder, x, (drop - h * .35) / 2, D - .06); for (const z of [-D * .5, D * .5]) put(g, cyl(.16, .08, 6), M.steel, x, drop - .15, z); } return bake(g);
+  // back panel up to the desk with a screw flange along the top; the front stays open so cables lift in and out
+  for (let i = 0; i <= n; i++) rod([-W + w * i / n, 0, -D], [-W + w * i / n, drop - .05, -D], .05); put(g, box(w, .3, .06, .02), M.powder, 0, drop - .2, -D); put(g, box(w, .06, 1.1, .02), M.powder, 0, drop - .04, -D + .55); for (const u of [-.42, 0, .42]) put(g, cyl(.17, .08, 6), M.steel, w * u, drop - .1, -D + .6);
+  for (const x of [-W, W]) { rod([x, -h * .35, D], [x, drop - .05, -D + 1.0], .06); put(g, box(.06, h * .5, d * .96, .02), M.powder, x, -h * .72, 0); } return bake(g);
 }
 export function hub({ w, h, d }, n) { const g = group(); put(g, box(w, h, d, .14, 4), M.black, 0, -h / 2, 0); put(g, box(w - .3, .02, d - .3, .008, 1), M.dark, 0, .002, 0); for (let i = 0; i < n; i++) { const x = -w / 2 + .45 + i * (w - .9) / Math.max(1, n - 1); put(g, box(Math.min(.5, (w - .9) / n * .86), .24, .05, .02), M.portMetal, x, -h / 2, d / 2 - .008); put(g, box(Math.min(.44, (w - .9) / n * .74), .18, .06, .02), glow('#1d3fa8', .25), x, -h / 2, d / 2 - .006); } put(g, box(.05, .06, .7, .02), LED.hub, -w / 2 + .3, -h + .0, .2); put(g, cyl(.05, .03, 14), LED.hub, w / 2 - .3, -h - .004, d * .3); return bake(g); }
 export function strip({ w, h, d }, n) {

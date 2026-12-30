@@ -104,12 +104,15 @@ function context(s) {
   const c = s.dev.ctrlbox; slots.cavity = c && !c.hide ? [1, -1, 1, -1, 1, -1].map((q, i) => { const k = Math.floor(i / 2); return { x: c.x + q * (c.dims.w / 2 + 4.6 + k * 4.7), z: c.z, y: -T - .5, rc: .85 }; }) : [];
   const E = exits(s), lanes = {}; let n = 0; for (const id in s.cables) lanes[id] = n++;
   const coil = {}; const cap = { trayData: 0, trayPower: 0, cavity: 0 };
+  // loops that do not fit in a tray are strapped flat to the underside: first along the back, then between the frame rails
+  const L = s.desk.legX, spare = [], clash = (x, z) => under.some(o => Math.abs(x - o.x) < 2.2 + o.hx + .1 && Math.abs(z - o.z) < 1.02 + o.hz + (s.dev[o.id]?.kind === 'strip' ? 1.6 : .05)); for (let x = -s.desk.w / 2 + 2.6; x < s.desk.w / 2 - 2.5; x += 4.5) for (const z of [-8, -5.8]) if (!clash(x, z)) spare.push({ x, z, y: -T - .42, rc: .95, flat: true });
+  if (c && !c.hide) for (const k of [3, 4]) for (const q of [1, -1]) { const x = c.x + q * (c.dims.w / 2 + 4.6 + k * 4.7); if (Math.abs(x) < L - 4.5) spare.push({ x, z: c.z, y: -T - .5, rc: .85, flat: true }); }
   // loops go to the free slot that adds the least detour; the stiffest cables choose first
   const ex = (id, e) => E[id + e] ?? (s.cables[id][e] === 'wall.outlet' ? s.desk.legX + 2.1 : port(s, s.cables[id][e], ends.slots[id + e] ?? 0).p[0]), ORDER = ['display', 'power', 'desk', 'usb', 'audio'];
   for (const [id, k] of Object.entries(s.cables).filter(([id]) => active(s, id)).sort((a, b) => ORDER.indexOf(a[1].type) - ORDER.indexOf(b[1].type))) {
     const z = slots[k.zone] ?? [], a = ex(id, 'a'), b = ex(id, 'b'); cap[k.zone]++; let best = null, bc = 1e9;
-    for (const q of z) { if (q.taken) continue; const c = Math.abs(q.x - a) + Math.abs(q.x - b) - q.y * .3 - q.z * .05; if (c < bc) { bc = c; best = q; } }
-    if (best) { best.taken = id; coil[id] = best; } else coil[id] = { ...(z[0] ?? { x: (a + b) / 2, z: -6.5, y: -T - 1.2, rc: .9 }), over: true };
+    for (const q of [...z, ...(z.some(w => !w.taken) ? [] : spare)]) { if (q.taken) continue; const c = Math.abs(q.x - a) + Math.abs(q.x - b) - q.y * .3 - q.z * .05; if (c < bc) { bc = c; best = q; } }
+    if (best) { best.taken = id; coil[id] = best; if (best.flat) under.push({ id: 'coil:' + id, x: best.x, z: best.z, hx: 2.1, hz: .95, ry: 0 }); } else coil[id] = { ...(z[0] ?? { x: (a + b) / 2, z: -6.5, y: -T - 1.2, rc: .9 }), over: true };
   }
   return { T, top, under, ends, E, lanes, coil, slots, used: cap };
 }
@@ -215,7 +218,7 @@ function drape(s, a, b, floor) {
 export function routeOne(s, X, id) {
   const c = s.cables[id], r = c.dia / 2, lane = X.lanes[id], T = X.T, zr = REAR(s), W = s.desk.w / 2, A = leg(s, X, id, 'a', r, lane), coil = X.coil[id], yu = -T - .34 - (lane % 4) * .24 - r;
   const isMain = id === 'main', B = isMain ? null : leg(s, X, id, 'b', r, lane), mine = [c.a, c.b].map(q => q.split('.')[0]);
-  const obs = X.under.filter(o => o.id !== c.zone && !(o.id === 'frame' && mine.some(m => m.startsWith('leg'))) && !(mine.includes(o.id))), m = .22 + r + (lane % 3) * .1;
+  const obs = X.under.filter(o => o.id !== c.zone && o.id !== 'coil:' + id && !(o.id === 'frame' && mine.some(m => m.startsWith('leg'))) && !(mine.includes(o.id))), m = .22 + r + (lane % 3) * .1;
   const bound = p => Math.abs(p[0]) < W - .3 && p[1] > zr + .3 && p[1] < -zr - .3;
   const run = (a, b) => path2([a[0], a[2]], [b[0], b[2]], obs, m, bound).map(p => [p[0], yu, p[1], 1]);
   const vias = c.via.map(v => [v[0], yu, v[1]]), rc = coil.rc - r, inn = [coil.x - 1.12 - .7, yu, coil.z - rc];
@@ -230,7 +233,7 @@ export function routeOne(s, X, id) {
     tail = [...dip(s, chain([outPt, [over[0], yu, over[2]]]), r), ...(down ? [...down, ...wallRun] : loose)]; sp.pts = down;
   } else tail = [...dip(s, chain([outPt, B.under]), r), ...B.pts.slice().reverse()];
   const build = t => smooth([...A.pts, ...U1.slice(1), ...(t > 0 ? loop(coil, t, r) : []), ...tail]);
-  const L0 = plen(build(0)), out = { id, L0, len: c.own ?? c.len, over: !!coil.over, exit: X.E[id + 'a'], parked: A.parked, spine: sp, coil: null, A: A.port, B: isMain ? port(s, 'wall.outlet') : B.port, U: U1, clips: [] };
+  const L0 = plen(build(0)), out = { id, L0, len: c.own ?? c.len, over: !!coil.over, flat: !!coil.flat, exit: X.E[id + 'a'], parked: A.parked, spine: sp, coil: null, A: A.port, B: isMain ? port(s, 'wall.outlet') : B.port, U: U1, clips: [] };
   const L = out.len ?? L0 + c.target; out.slack = L - L0; out.len = L;
   let pts;
   if (out.slack > 4.2) { let lo = .12, hi = 11; for (let i = 0; i < 13; i++) { const k = (lo + hi) / 2; plen(build(k)) < L ? lo = k : hi = k; } pts = build(lo); out.turns = lo; out.coil = { x: coil.x, y: coil.y, z: coil.z - rc, h: Math.min(.95, lo * r * 2.15) + r * 2 }; if (hi > 10.9) out.bulky = true; }

@@ -30,10 +30,11 @@ const dev = (kind, x, z, o = {}) => ({ kind, x, z, y: 0, ry: 0, rx: 0, rz: 0, di
 
 // Pixio PS1S Wave. Published: height 215–495 mm, segments 230 and 280 mm, 19.8 lb, tilt ±45°, head swivel ±90°, 180° stop.
 // 215 + 280 = 495, so the sprung arm hinges 8.46 in above the desk and only its pitch changes the height. hMin is an estimate.
-// HUANUO HNCM9. Published: 39 in pole, 22 lb, 13–32 in, tilt ±90°, swivel 360°. The arm slides on the pole and locks; link lengths and hMax are estimates.
+// VIVO STAND-V001TW, white. Published: 31 in two-piece pole, 22 lb, 15.5 in reach, tilt ±45°, swivel 180°. The arm slides on the pole and locks.
+// VIVO gives no top mount height: hMax and the split of the reach into two links are estimates.
 export const ARMS = {
   ps1s: { name: 'Pixio PS1S Wave (sprung arm)', short: 'Pixio arm', hinge: 8.46, hMin: 2, hMax: 19.49, l1: 9.06, l2: 11.02, load: 19.8, clampW: 4.2, clampD: 2.4 },
-  hncm9: { name: 'HUANUO HNCM9 (39 in pole)', short: 'HUANUO pole mount', pole: 39, hinge: 0, hMin: 4, hMax: 37, l1: 6.6, l2: 6.6, load: 22, clampW: 4.4, clampD: 2.6 },
+  v001t: { name: 'VIVO STAND-V001TW (31 in pole)', short: 'VIVO pole mount', pole: 31, hinge: 0, hMin: 4, hMax: 30, l1: 6.6, l2: 6.6, load: 22, clampW: 4.4, clampD: 2.6 },
 };
 export const armSpecs = model => { const { name, short, ...q } = ARMS[model]; return { model, ...q }; };
 const arm = (mon, x, model, o = {}) => ({ kind: 'arm', mon, x, z: 0, ...armSpecs(model), riser: 0, elbow: 'auto', ...o });
@@ -49,6 +50,9 @@ export const TYPES = {
   audio: { label: 'Audio', color: '#9a4fd8', sizes: [4, 6, 10, 15] },
   desk: { label: 'Standing desk', color: '#e5bd1a', sizes: [3, 5, 6.5, 8] },
 };
+
+// Delamu metal 2-pack: each about 17 × 3.5 in and 4.1 in tall overall, open front, screwed through its top flange. h is the basket below the 1.35 in opening.
+export const TRAY = { w: 16.5, h: 2.75, d: 3.5 };
 
 export function baseState() {
   const c = -4;
@@ -76,10 +80,10 @@ export function baseState() {
       controller: dev('controller', -21, 8.4, { ry: 12 }),
       mesh: dev('mesh', -31.5, -9.4),
       micarm: { kind: 'micarm', mount: 'left', pos: 6, la: 16, lb: 16, use: 1, inUse: { x: -13.5, y: 10.5, z: 15 }, park: { x: -33.4, y: 9, z: 8.5 } },
-      trayData: dev('tray', -2, -6.7, { label: 'Data tray', dims: { w: 24, h: 3, d: 5 } }),
-      trayPower: dev('tray', 22.8, -6.7, { label: 'Power tray', dims: { w: 23, h: 3, d: 5 } }),
-      hub: dev('hub', -11.3, -7.9),
-      strip: dev('strip', 27.4, -8.0),
+      trayData: dev('tray', -10, -7, { label: 'Data tray', dims: { ...TRAY } }),
+      trayPower: dev('tray', 22, -7, { label: 'Power tray', dims: { ...TRAY } }),
+      hub: dev('hub', -15.7, -7.6),
+      strip: dev('strip', 6, -7.9),
       brickOled: dev('brick', -20.5, -5.2, { hide: true, label: 'OLED power adapter' }),
       brickNitro: dev('brick', -20.5, -7.9, { hide: true, label: 'Nitro power adapter' }),
       ctrlbox: dev('ctrlbox', 2, 0),
@@ -88,7 +92,7 @@ export function baseState() {
     },
     cables: {
       pcPower: cable('PC power', 'power', 'pc.ac', 'strip.out', 'trayPower', .32, 12),
-      nitroVideo: cable('Nitro display cable', 'display', 'nitro.video', 'pc.gpu2', 'trayData', .26, 18, { iface: 'DisplayPort' }),
+      nitroVideo: cable('Nitro display cable', 'display', 'nitro.video', 'pc.gpu2', 'trayPower', .26, 18, { iface: 'DisplayPort' }),
       oledVideo: cable('OLED display cable', 'display', 'oled.video', 'pc.gpu1', 'trayData', .26, 18, { iface: 'DisplayPort' }),
       hubUp: cable('Hub to PC (upstream)', 'usb', 'pc.usb1', 'hub.up', 'trayData', .2, 12, { iface: 'USB-A' }),
       spkAux: cable('Speakers to PC (3.5 mm)', 'audio', 'spkR.in', 'pc.audio', 'trayData', .13, 12, { captive: true, color: '#e9e7e2' }),
@@ -126,6 +130,11 @@ export function upgradeArms(s, fresh) {
   if (!stacked) Object.assign(n, { x: d.dev.nitro.x, z: d.dev.nitro.z, ry: d.dev.nitro.ry }); return s;
 }
 
+/** Older saves: swap the HUANUO for the VIVO, and untouched planning trays for the Delamu pair with the strip mounted between them. */
+export function fixParts(s, fresh) {
+  const a = s.dev.armNitro, d = fresh('portrait').dev, was = { trayData: [24, 5], trayPower: [23, 5] }; if (a?.model === 'hncm9') { const y = s.dev.nitro.y; Object.assign(a, armSpecs('v001t'), { src: {} }); s.dev.nitro.y = Math.min(y, 29); if (s.name === 'Stacked (HUANUO pole)') s.name = 'Stacked (VIVO pole)'; }
+  if (Object.entries(was).every(([k, [w, z]]) => s.dev[k]?.dims.w === w && s.dev[k].dims.d === z)) for (const k of ['trayData', 'trayPower', 'hub', 'strip']) if (s.dev[k] && d[k]) { Object.assign(s.dev[k], { x: d[k].x, z: d[k].z, ry: 0 }); if (k in was) { s.dev[k].dims = { ...TRAY }; s.cables.nitroVideo.zone = 'trayPower'; for (const c of Object.values(s.cables)) c.len = null; } } return s;
+}
 /** The Nitro was first modelled as a 32 in screen; it is a 27 in XV271U M3. Older saves get its real size and a spot its arm can reach. */
 export function fixNitro(s, fresh) {
   const n = s.dev.nitro, a = s.dev.armNitro; if (n.dims.w !== 28.2 || n.dims.h !== 16.8) return s; n.dims = { ...KINDS.nitro.dims }; n.src = {};
@@ -148,10 +157,10 @@ export function unstack(s, d) {
 export const PRESETS = {
   portrait: { name: 'Portrait secondary', apply() {} },
   stacked: {
-    name: 'Stacked (HUANUO pole)', apply(s) {
+    name: 'Stacked (VIVO pole)', apply(s) {
       const v = s.dev, c = s.seat.x, tilt = 14, h = v.nitro.dims.h / 2, r = tilt * Math.PI / 180; Object.assign(v.oled, { x: c, z: -4.3, y: 10.2 });   // 1.5 in gap leaves room for the light bar
       Object.assign(v.nitro, { x: c, y: 10.2 + v.oled.dims.h / 2 + 1.5 + h * Math.cos(r), z: -4.3 + h * Math.sin(r), rx: tilt, ry: 0, rz: 0 });
-      v.armOled.x = c - 4.2; Object.assign(v.armNitro, armSpecs('hncm9'), { x: c + 11, elbow: 'left', label: 'Pole mount for the 27" Nitro' });
+      v.armOled.x = c - 4.2; Object.assign(v.armNitro, armSpecs('v001t'), { x: c + 11, elbow: 'left', label: 'Pole mount for the 27" Nitro' });
       Object.assign(v.spkL, { x: c - 20.2, z: -9.6 }); Object.assign(v.controller, { x: -27.5, z: 6.5 }); v.clip.x = -25;
       Object.assign(v.micarm, { pos: -1, inUse: { x: -13.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } });
     },

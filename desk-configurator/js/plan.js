@@ -1,6 +1,6 @@
 // desk-configurator/js/plan.js
 // Turns a layout into advice: warnings, measurements, shopping list, install steps.
-import { KINDS, TYPES, ARMS, label } from './state.js';
+import { KINDS, TYPES, ARMS, TRAY, label } from './state.js';
 import * as K from './kin.js';
 import { routeOne, portUse, port, active, spineEnds, clipping, recommend } from './cables.js';
 const { add, sub, mul, dot, dist, lerp, clamp } = K;
@@ -114,8 +114,9 @@ export function measures(s, R) {
 export function shopping(s, R) {
   const buy = [], reuse = [], v = s.dev, f = x => fmt(s, x), ids = Object.keys(R).filter(k => k !== '$');
   if (!v.pad.hide) buy.push({ n: 1, t: `Cloth mouse pad, ${f(v.pad.dims.w)} × ${f(v.pad.dims.d)}`, why: 'You have not bought this yet.' });
-  for (const id in v) if (v[id].model === 'hncm9' && !v[id].hide) buy.push({ n: 1, t: 'HUANUO HNCM9 single mount, 39 in pole', why: `Holds the ${label(s, v[id].mon)} up high. Rated ${v[id].load} lb.` });
-  for (const id in v) if (v[id].kind === 'tray' && !v[id].hide) buy.push({ n: 1, t: `Open cable tray, inside at least ${f(v[id].dims.w)} × ${f(v[id].dims.d)} × ${f(v[id].dims.h)}`, why: `${label(s, id)}. Clamp-on or screw-in with removable basket.` });
+  for (const id in v) if (v[id].model === 'v001t' && !v[id].hide) buy.push({ n: 1, t: 'VIVO STAND-V001TW white pole mount, 31 in pole', why: `Holds the ${label(s, v[id].mon)} up high. Rated ${v[id].load} lb. Get the Extra Tall version.` });
+  const pair = ['trayData', 'trayPower'].filter(k => v[k] && !v[k].hide && v[k].dims.w === TRAY.w && v[k].dims.d === TRAY.d).length === 2; if (pair) buy.push({ n: 1, t: 'Delamu metal under-desk tray, 2-pack', why: `Two trays, each about ${f(17)} × ${f(3.5)}. Screws included; none should go in more than ${f(.75)}.` });
+  for (const id in v) if (v[id].kind === 'tray' && !v[id].hide && !(pair && /^tray(Data|Power)$/.test(id))) buy.push({ n: 1, t: `Open cable tray, inside at least ${f(v[id].dims.w)} × ${f(v[id].dims.d)} × ${f(v[id].dims.h)}`, why: `${label(s, id)}. Clamp-on or screw-in with removable basket.` });
   const loops = ids.filter(k => R[k].coil).length, clips = ids.reduce((n, k) => n + R[k].clips.length, 0);
   buy.push({ n: loops + 6, t: 'Reusable hook-and-loop straps, 6 in', why: `One per loop (${loops}) and a few for the arms.` }, { n: clips + 2, t: 'Removable adhesive cable clips that open', why: `${clips} on the underside, plus spares.` });
   if (s.spine.on) { const e = spineEnds({ ...s, desk: { ...s.desk, height: s.desk.max } }), n = dist(e.top, e.bot) + 1; buy.push({ n: 1, t: `Standing-desk cable spine, at least ${f(Math.ceil(Math.max(n, 1)))}`, why: `Covers your ${f(s.desk.max)} maximum height (estimate). Goes behind the right leg.` }); }
@@ -144,7 +145,7 @@ export function endName(s, id, e) { const [d, p] = s.cables[id][e].split('.'), n
 export function cableHow(s, R, id) {
   const c = s.cables[id], r = R[id], m = s.dev.micarm, W = s.desk.w / 2, o = [`${endName(s, id, 'a')} to ${endName(s, id, 'b')}.`];
   if (id === 'pad') o.push('Comes out at the front clip.'); else if (id === 'mic' && m.mount !== 'rear') o.push(`Goes over the ${m.mount} edge by the clamp.`); else if (r.exit != null) o.push(`Goes over the rear edge ${fmt(s, r.exit + W)} from the left.`);
-  if (r.coil && c.zone !== 'cavity') o.push(`Spare ${fmt(s, r.slack, 0)} loops in the ${label(s, c.zone).toLowerCase()}.`); return o.join(' ');
+  if (r.coil && c.zone !== 'cavity') o.push(`Spare ${fmt(s, r.slack, 0)} ${r.flat ? 'is strapped flat under the desk' : `loops in the ${label(s, c.zone).toLowerCase()}`}.`); return o.join(' ');
 }
 /** The build, one layer at a time: title, what to do, and what appears. */
 export function steps(s, R) {
@@ -152,7 +153,7 @@ export function steps(s, R) {
   const spot = id => `${label(s, id)}: left side ${f(v[id].x - v[id].dims.w / 2 + W)} from the left edge, back ${f(v[id].z - v[id].dims.d / 2 + Z)} from the rear edge.`, spots = n => all[n].dev.map(spot), arms = all[3].dev, f0 = x => +x.toFixed(0);
   const T = [
     ['Strip the desk bare', 'under', ['Raise the desk all the way up, then unplug everything at the wall.', 'Photograph the old wiring, then remove it and clear the desk.', 'Measure every cable you keep and type the lengths into Cables.', 'Leave the motor box, motor cables and height controller where they are.']],
-    ['Mount the trays', 'under', ['Work from underneath. Measure from the desk edges.', ...spots(1)]],
+    ['Mount the trays', 'under', ['Work from underneath. Measure from the desk edges.', `The desktop is ${f(s.desk.t)} thick, so no screw should go in more than ${f(.75)}.`, ...spots(1)]],
     ['Add the power strip and hub', 'under', [...spots(2), 'Use one strip only. Never plug a second strip into it.', active(s, 'main') && (s.spine.on ? 'Feed the main power cable through the spine behind the right leg.' : 'Strap the main power cable to the upper part of the right leg, then let it hang in a loose loop to the outlet. Never strap it to the part that slides.'), 'Plug in, lower the desk to a comfortable height, then unplug the wall end again until the last step.']],
     ['Clamp the monitor arms', 'left', [...arms.map(a => `${label(s, a)}: clamp centre ${f(v[a].x + W)} from the left edge, on the rear edge.`), 'Tighten the clamps before anything hangs on them.', ...arms.map(a => [a, K.solveArm(s, a).need]).filter(q => q[1] > .05).map(([a, n]) => `Stop here if it cannot reach: the ${label(s, a).toLowerCase()} is ${f(n)} too short for this layout. Lower the screen or fit a taller post.`)]],
     ['Place the PC', 'rear', [...spots(4), on('pc') && `That leaves ${f(v.pc.z - v.pc.dims.d / 2 + Z + s.desk.wallGap)} to the wall for plugs and air.`]],

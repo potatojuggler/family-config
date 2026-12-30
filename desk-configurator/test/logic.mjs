@@ -1,7 +1,7 @@
 // desk-configurator/test/logic.mjs
 // node test/logic.mjs — checks the default and preset layouts, cable lengths and height travel.
 import assert from 'node:assert/strict';
-import { baseState, upgradeArms, fixNitro, keepMeasured, unstack, armSpecs, PRESETS } from '../js/state.js';
+import { baseState, upgradeArms, fixNitro, fixParts, keepMeasured, unstack, armSpecs, PRESETS } from '../js/state.js';
 import * as K from '../js/kin.js';
 import * as C from '../js/cables.js';
 const show = process.argv.includes('-v');
@@ -38,8 +38,10 @@ for (const on of [true, false]) { // the main cable survives the full height ran
   for (const k of ['portrait', 'side']) { // a save made when the Nitro was modelled as 32 in
     const s = mk(k); s.dev.nitro.dims = { w: 28.2, h: 16.8, d: 2.2 }; Object.assign(s.dev.nitro, { x: -24.2, y: 15.4 }); s.dev.armNitro.x = -6; fixNitro(s, mk); assert.equal(s.dev.nitro.dims.w, 24.17); assert.deepEqual(K.collisions(s), []); }
   { // the stack needs the pole mount: the Pixio cannot reach it, and the collar goes where it is told
-    const s = mk('stacked'); assert.deepEqual(P.checks(s, C.routeAll(s)).filter(c => c.sev !== 'info'), []); assert.ok(P.shopping(s, C.routeAll(s)).buy.some(b => /HUANUO/.test(b.t))); assert.ok(!P.shopping(mk('portrait'), C.routeAll(mk('portrait'))).buy.some(b => /HUANUO/.test(b.t)));
+    const s = mk('stacked'); assert.deepEqual(P.checks(s, C.routeAll(s)).filter(c => c.sev !== 'info'), []); assert.ok(P.shopping(s, C.routeAll(s)).buy.some(b => /VIVO/.test(b.t))); assert.ok(!P.shopping(mk('portrait'), C.routeAll(mk('portrait'))).buy.some(b => /VIVO/.test(b.t)));
+    { const o = mk('stacked'); Object.assign(o.dev.armNitro, { model: 'hncm9', pole: 39 }); Object.assign(o.dev.trayData, { x: -2, z: -6.7, dims: { w: 24, h: 3, d: 5 } }); Object.assign(o.dev.trayPower, { x: 22.8, z: -6.7, dims: { w: 23, h: 3, d: 5 } }); o.dev.hub.x = -11.3; o.dev.strip.x = 27.4; fixParts(o, mk); C.planLengths(o); assert.equal(o.dev.armNitro.pole, 31); assert.deepEqual(P.checks(o, C.routeAll(o)).filter(c => c.sev !== 'info'), []); }
     K.setJoint(s, 'armNitro', 'height', 20); assert.ok(Math.abs(K.solveArm(s, 'armNitro').want[1] - 20) < .01); const q = mk('stacked'); delete q.dev.armNitro.pole; Object.assign(q.dev.armNitro, armSpecs('ps1s')); assert.ok(K.solveArm(q, 'armNitro').need > 5); }
+  for (const k in PRESETS) { const s = mk(k), R = C.routeAll(s); for (const i in R) if (i !== '$') { assert.ok(!R[i].over, k + ' ' + i + ' has no place for its loop'); assert.ok(R[i].len <= 121, `${k} ${i} needs ${R[i].len}`); } assert.ok(Object.values(R).some(r => r.flat)); }
   { // switching layouts keeps what was measured, but not one arm's sizes on another
     const a = mk('portrait'); a.cables.kb.own = 60; a.dev.pc.dims.w = 10; a.dev.pc.src = { w: 'you' }; a.dev.armNitro.l1 = 9.5; a.dev.armNitro.src = { l1: 'you' }; a.dev.armOled.l1 = 9.2; a.dev.armOled.src = { l1: 'you' }; a.desk.wallGap = 4; const b = keepMeasured(a, mk('stacked'));
     assert.deepEqual([b.cables.kb.own, b.dev.pc.dims.w, b.dev.armNitro.l1, b.dev.armOled.l1, b.desk.wallGap], [60, 10, 6.6, 9.2, 4]); }
