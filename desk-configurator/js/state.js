@@ -4,8 +4,8 @@
 const D = (w, h, d, s = 'est', more = {}) => ({ dims: { w, h, d }, src: { w: s, h: s, d: s }, ...more });
 
 export const KINDS = {
-  oled: { label: '27" OLED (Predator X27U W1)', group: 'Displays', at: 'monitor', ...D(24.04, 13.9, 2.0, 'pub'), lb: 7.9, watts: 60, rx: [-20, 20] },
-  nitro: { label: '32" Acer Nitro', group: 'Displays', at: 'monitor', ...D(28.2, 16.8, 2.2, 'est'), lb: 15.5, watts: 60, rx: [-20, 30] },
+  oled: { label: '27" OLED (Predator X27U W1)', group: 'Displays', at: 'monitor', ...D(24.04, 13.9, 2.0, 'pub'), lb: 7.9, watts: 60, rx: [-45, 45] },
+  nitro: { label: '32" Acer Nitro', group: 'Displays', at: 'monitor', ...D(28.2, 16.8, 2.2, 'est'), lb: 15.5, watts: 60, rx: [-45, 45] },
   arm: { label: 'Pixio monitor arm', group: 'Displays', at: 'arm' },
   lightbar: { label: 'Monitor light bar', group: 'Displays', at: 'bar', ...D(17.5, 1.0, 1.1), watts: 5 },
   pc: { label: 'Gaming PC', group: 'Desktop', at: 'desk', ...D(11.3, 18.2, 17.6), watts: 650 },
@@ -28,8 +28,9 @@ export const KINDS = {
 
 const dev = (kind, x, z, o = {}) => ({ kind, x, z, y: 0, ry: 0, rx: 0, rz: 0, dims: KINDS[kind].dims && { ...KINDS[kind].dims }, ...o });
 
-// PS1S height range and reach are Pixio's published figures; whether these arms ARE a PS1S is unconfirmed.
-const arm = (mon, x, o = {}) => ({ kind: 'arm', mon, x, z: 0, hMin: 8.5, hMax: 19.5, l1: 8.8, l2: 9.4, riser: 0, load: 17.6, elbow: 'auto', clampW: 2.6, clampD: 2.3, ...o });
+// Pixio PS1S Wave. Published: height 215–495 mm, segments 230 and 280 mm, 19.8 lb, tilt ±45°, head swivel ±90°, 180° stop.
+// 215 + 280 = 495, so the sprung arm hinges 8.46 in above the desk and only its pitch changes the height. hMin is an estimate.
+const arm = (mon, x, o = {}) => ({ kind: 'arm', mon, x, z: 0, hinge: 8.46, hMin: 2, hMax: 19.49, l1: 9.06, l2: 11.02, riser: 0, load: 19.8, elbow: 'auto', clampW: 4.2, clampD: 2.4, ...o });
 
 const cable = (label, type, a, b, zone, dia, target, o = {}) => ({
   label, type, a, b, zone, dia, target, color: '#17171a', on: true, len: null, own: null, via: [], exitX: null, iface: '', captive: false, ...o,
@@ -49,7 +50,7 @@ export function baseState() {
     v: 1, name: 'Stacked monitors', units: 'in',
     desk: { w: 74, d: 25.625, t: 1.125, height: 29.5, min: 24, max: 50, wallGap: 3, legX: 27, outletX: 33, outletY: 14 },
     seat: { x: c, eye: 48, dist: 27 },
-    stack: { on: true, gap: 1.5, tilt: 14 },
+    stack: { on: true, gap: 1.5, tilt: 8 },
     holdArms: false, snap: 0.5, block: true, controllerPlugged: false,
     spine: { on: true, len: 50 },
     hubPorts: 7, stripOutlets: 8, stripAmps: 15, volts: 120,
@@ -57,8 +58,8 @@ export function baseState() {
     dev: {
       oled: dev('oled', c, -4.3, { y: 10.2 }),
       nitro: dev('nitro', c, -4.3, { y: 27 }),
-      armOled: arm('oled', c + 16.4, { label: 'Arm for the 27" OLED' }),
-      armNitro: arm('nitro', c - 15.6, { label: 'Arm for the 32" Nitro' }),
+      armOled: arm('oled', c - 4.2, { label: 'Arm for the 27" OLED' }),
+      armNitro: arm('nitro', c + 10, { label: 'Arm for the 32" Nitro' }),
       lightbar: dev('lightbar', 0, 0, { on: 'oled', off: 0 }),
       pc: dev('pc', 30.6, -0.2),
       keyboard: dev('keyboard', c, 6.6),
@@ -112,6 +113,14 @@ export function baseState() {
 
 export const label = (s, id) => s.dev[id]?.label ?? KINDS[s.dev[id]?.kind]?.label ?? ({ legL: 'Left leg motor', legR: 'Right leg motor', wall: 'Wall outlet' })[id] ?? id;
 
+/** Layouts saved before the arms were modelled on the real PS1S: swap in its geometry and move the clamps to where it can reach. `fresh(name)` builds a preset. */
+export function upgradeArms(s, fresh) {
+  const arms = Object.keys(s.dev).filter(k => s.dev[k].kind === 'arm' && s.dev[k].hinge == null); if (!arms.length) return s;
+  const n = s.dev.nitro, d = fresh(s.stack?.on ? 'stacked' : Math.abs(n.rz % 180) > 45 ? 'portrait' : 'side');
+  for (const k of arms) { const v = s.dev[k], q = d.dev[k] ?? d.dev.armOled; for (const f of ['hinge', 'hMin', 'hMax', 'l1', 'l2', 'load', 'clampW', 'clampD']) if (v.src?.[f] !== 'you') v[f] = q[f]; v.x = q.x; v.elbow = q.elbow; }
+  if (s.stack?.tilt === 14) s.stack.tilt = d.stack.tilt; if (!s.stack?.on) Object.assign(n, { x: d.dev.nitro.x, z: d.dev.nitro.z, ry: d.dev.nitro.ry }); return s;
+}
+
 // Presets start from the default and only move things.
 export const PRESETS = {
   stacked: { name: 'Stacked monitors', apply() {} },
@@ -119,8 +128,8 @@ export const PRESETS = {
     name: 'Side by side', apply(s) {
       s.stack.on = false; s.seat.x = 1;
       Object.assign(s.dev.oled, { x: 1, z: -4.3, y: 11 });
-      Object.assign(s.dev.nitro, { x: -24.4, z: -1.3, y: 13.3, ry: 24, rx: 0 });
-      s.dev.armOled.x = 17.6; s.dev.armNitro.x = -14.5;
+      Object.assign(s.dev.nitro, { x: -24.4, z: -.3, y: 13.3, ry: 24, rx: 0 });
+      s.dev.armOled.x = 5; s.dev.armNitro.x = -24.1;
       s.dev.keyboard.x = -3.2; s.dev.spkL.x = -14.2; s.dev.spkL.z = 0.6; s.dev.spkR.x = 22.1; s.dev.spkR.z = -10.2; s.dev.dock.x = 12.2;
       s.dev.lightbar.on = 'oled'; s.dev.mesh.x = -33.5; s.dev.mesh.z = -9.9;
       Object.assign(s.dev.micarm, { pos: 9.5, inUse: { x: -10, y: 10.5, z: 15 }, park: { x: -31.5, y: 9, z: 11.2 } });
@@ -129,8 +138,8 @@ export const PRESETS = {
   portrait: {
     name: 'Portrait secondary', apply(s) {
       s.stack.on = false;
-      Object.assign(s.dev.nitro, { x: -24.8, z: -2.6, y: 15.4, rz: 90, ry: 20, rx: 0 });
-      s.dev.armNitro.x = -10.2; s.dev.spkL.x = -13; s.dev.spkL.z = -1.2; s.dev.oled.y = 12.1;
+      Object.assign(s.dev.nitro, { x: -24.2, z: -1.4, y: 15.4, rz: 90, ry: 10, rx: 0 });
+      s.dev.armOled.x = -.4; Object.assign(s.dev.armNitro, { x: -6, elbow: 'left' }); s.dev.spkL.x = -13; s.dev.spkL.z = -1.2; s.dev.oled.y = 12.1;
       s.dev.controller.x = -21; s.dev.controller.z = 8.4; s.dev.clip.x = -20;
       Object.assign(s.dev.micarm, { pos: 6, inUse: { x: -13.5, y: 10.5, z: 15 }, park: { x: -33.4, y: 9, z: 8.5 } });
     },

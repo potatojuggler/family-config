@@ -102,7 +102,7 @@ export class Scene3D {
   }
   syncDev(s, id) {
     const v = s.dev[id], k = v.kind, mon = k === 'oled' || k === 'nitro', portrait = mon && Math.abs((((v.rz % 180) + 180) % 180) - 90) < 45, t = s.desk.t;
-    const key = JSON.stringify([k, v.dims, portrait, k === 'pad' && s.padStyle, k === 'arm' && [v.l1, v.l2, v.clampW, v.clampD, t], k === 'micarm' && [v.la, v.lb, t], k === 'hub' && s.hubPorts, k === 'strip' && s.stripOutlets]); let o = this.dev[id];
+    const key = JSON.stringify([k, v.dims, portrait, k === 'pad' && s.padStyle, k === 'arm' && [v.l1, v.l2, v.hinge, v.clampW, v.clampD, t], k === 'micarm' && [v.la, v.lb, t], k === 'hub' && s.hubPorts, k === 'strip' && s.stripOutlets]); let o = this.dev[id];
     if (o?.key !== key) {
       if (o) { o.g.removeFromParent(); o.g.traverse(m => { if (m.geometry && !m.isInstancedMesh) m.geometry.dispose(); }); } let g, P;
       if (mon) g = Models.monitor(k, v.dims, portrait); else if (k === 'arm') ({ g, P } = Models.monitorArm(v, t)); else if (k === 'micarm') ({ g, P } = Models.micBoom(v, t));
@@ -111,8 +111,10 @@ export class Scene3D {
     }
     o.g.visible = !this.off(id) && !(k === 'lightbar' && s.dev[v.on].hide) && !(k === 'arm' && s.dev[v.mon].hide); if (!o.g.visible) return; const at = (q, p, ry = 0, rz = 0) => { q.position.copy(v3(p)); q.rotation.set(0, ry, rz, 'YXZ'); }, yaw = (a, b) => Math.atan2(-(b[2] - a[2]), b[0] - a[0]);
     if (k === 'arm') {
-      const a = K.solveArm(s, id), P = o.P, y1 = a.pivot - 1.4, B = a.B, y = q => [B[0], q, B[2]]; at(P.clamp, y(0)); const ph = y1 - .75 - a.need; at(P.riser, y(.75)); P.riser.visible = a.need > .02; P.riser.scale.y = Math.max(.01, a.need); at(P.post, y(.75 + a.need)); P.post.scale.y = Math.max(.1, ph); at(P.cap, y(y1 + .58));
-      at(P.l1, y(y1), yaw(B, a.E)); at(P.elbow, a.E); at(P.l2, a.E, yaw(a.E, a.J), a.th * Math.PI / 180); at(P.knuckle, a.J); this.place3(P.head, { p: a.J, u: a.M.u }); const L0 = [B[0], y1 - 1.1, B[2]], L1 = [a.E[0], y1 - 1.1, a.E[2]], q0 = K.lerp(L1, L0, .24), q1 = K.lerp(L1, L0, .76); at(P.sleeve1, q0, yaw(q0, q1)); P.sleeve1.scale.x = K.dist(q0, q1); P.sleeve1.visible = this.view.mode === 'real'; o.solve = a; return;
+      const a = K.solveArm(s, id), P = o.P, A = K.ARM, B = a.B, up = [0, 1, 0], y = q => [B[0], q, B[2]], fwd = f => ({ u: [f, up, K.cross(f, up)] }), put3 = (n, p, f) => this.place3(P[n], { p, ...fwd(f) });
+      at(P.clamp, y(0)); P.riser.visible = a.need > .02; at(P.riser, y(A.plate)); P.riser.scale.y = Math.max(.01, a.need); at(P.post, y(A.plate + a.need)); P.post.scale.y = A.link + a.rise - A.plate - a.need;
+      put3('l1', y(A.link + a.rise), a.f); put3('elbow', [a.E[0], A.block + a.rise, a.E[2]], a.e); const c = Math.cos(a.q.pitch * H / 90), n = Math.sin(a.q.pitch * H / 90), d = K.add(K.mul(a.e, c), [0, n, 0]); this.place3(P.l2, { p: a.H, u: [d, K.add(K.mul(a.e, -n), [0, c, 0]), K.cross(a.e, up)] }); put3('knuckle', a.J, a.e);
+      const m = s.dev[v.mon]; this.place3(P.neck, { p: a.T, u: K.axes(m.ry) }); this.place3(P.tilt, { p: a.T, u: K.axes(m.ry, m.rx) }); this.place3(P.plate, { p: a.T, u: a.M.u }); o.solve = a; return;
     }
     if (k === 'micarm') { const m = K.solveMic(s), P = o.P, dr = p => Math.hypot(p[0] - m.B[0], p[2] - m.B[2]), S = [m.B[0], m.y0, m.B[2]], an = (a, b) => Math.atan2(b[1] - a[1], dr(b) - dr(a)); at(P.clamp, m.B, { left: 0, right: Math.PI, rear: -H }[v.mount]); at(P.base, m.B); at(P.l1, S, -m.az, an(S, m.E)); at(P.l2, m.E, -m.az, an(m.E, m.J)); at(P.drop, m.J, -m.az); const z = m.f, x = K.norm(K.cross([0, 1, 0], z)); this.place3(P.mic, { p: m.mic, u: [x, K.cross(z, x), z] }); return; }
     this.place3(o.g, K.pose(s, id));
@@ -140,7 +142,7 @@ export class Scene3D {
   paint() {
     const { mode, cables, layer } = this.view, s = this.state, focus = cables ? new Set(cables) : layer?.hot; for (const id in this.cab) { const o = this.cab[id], c = s.cables[id], r = this.routes[id], hot = focus?.has(id), dimmed = mode === 'isolate' && focus && !hot, m = o.mat; const coded = mode !== 'real' || layer && hot; o.g.visible = this.has(id);
       m.color.set(coded ? TYPES[c.type].color : c.color); m.emissive.set(r?.status === 'short' ? '#ff2a1a' : hot ? TYPES[c.type].color : coded ? TYPES[c.type].color : '#000'); m.emissiveIntensity = r?.status === 'short' ? .7 : hot ? .55 : coded ? .16 : 0; m.transparent = dimmed; m.opacity = dimmed ? .07 : 1; m.depthWrite = !dimmed; m.needsUpdate = true; o.g.children.forEach((x, i) => { if (i) x.visible = !dimmed; else { x.castShadow = !dimmed; x.userData.noAO = dimmed; } }); }
-    for (const id in this.dev) if (this.dev[id].P?.sleeve1) this.dev[id].P.sleeve1.visible = mode === 'real'; this.reset();
+    this.reset();
   }
   setXray(x) { this.view.xray = x; for (const m of this.top?.userData.mats ?? []) { const t = x > .01; if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; } m.opacity = 1 - x * .84; m.depthWrite = !t; } if (this.top) this.top.traverse(o => { if (o.isMesh) { o.castShadow = x < .5 && o.geometry.type !== 'PlaneGeometry'; o.userData.noAO = x > .01; } }); this.reset(); }
 

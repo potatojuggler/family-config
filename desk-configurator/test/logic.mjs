@@ -1,7 +1,7 @@
 // desk-configurator/test/logic.mjs
 // node test/logic.mjs — checks the default and preset layouts, cable lengths and height travel.
 import assert from 'node:assert/strict';
-import { baseState, PRESETS } from '../js/state.js';
+import { baseState, upgradeArms, PRESETS } from '../js/state.js';
 import * as K from '../js/kin.js';
 import * as C from '../js/cables.js';
 const show = process.argv.includes('-v');
@@ -11,7 +11,7 @@ for (const [k, p] of Object.entries(PRESETS)) {
     s.controllerPlugged = plugged; s.dev.micarm.use = use;
     const col = K.collisions(s), R = C.routeAll(s), clip = C.clipping(s, R);
     if (show && use === 1 && !plugged) {
-      console.log('==', k); for (const a of ['armOled', 'armNitro']) { const r = K.solveArm(s, a); console.log(a, 'J', r.want.map(v => +v.toFixed(1)), 'E', r.E.map(v => +v.toFixed(1)), 'need', r.need.toFixed(2), 'far', r.far.toFixed(2), 'wall', r.wallHit.toFixed(2), 'th', r.th.toFixed(0)); }
+      console.log('==', k); for (const a of ['armOled', 'armNitro']) { const r = K.solveArm(s, a); console.log(a, 'J', r.want.map(v => +v.toFixed(1)), 'E', r.E.map(v => +v.toFixed(1)), 'need', r.need.toFixed(2), 'far', r.far.toFixed(2), 'wall', r.wallHit.toFixed(2), 'th', r.q.pitch.toFixed(0)); }
       for (const id in R) if (id !== '$') { const r = R[id]; console.log(id.padEnd(11), 'route', r.L0.toFixed(1).padStart(6), 'len', r.len.toFixed(0).padStart(4), 'slack', r.slack.toFixed(1).padStart(6), 'drawn', C.plen(r.pts).toFixed(1).padStart(6), r.status, r.over ? 'OVER' : '', r.bulky ? 'BULKY' : '', (r.turns ?? 0).toFixed(1)); }
     }
     if (col.length || clip.length) console.log(k, { plugged, use }, 'collisions', col.map(c => c.slice(0, 2).join('×') + ' ' + c[2].toFixed(2)), 'clips', clip.map(c => c[0] + '×' + c[1] + '@' + c[2].map(v => v.toFixed(1))));
@@ -30,6 +30,11 @@ import * as P from '../js/plan.js';
 }
 { // stacked needs more height than the published arm range; portrait does not
   const mk = k => { const s = baseState(); PRESETS[k].apply(s); K.applyStack(s); C.planLengths(s); return s; };
+  for (const k in PRESETS) for (const a of ['armOled', 'armNitro']) { const r = K.solveArm(mk(k), a); assert.ok(r.far + r.near + r.wallHit < .01 && r.stop < 1 && Math.abs(r.q.swivel) <= 91, `${k} ${a} joints ${JSON.stringify(r.q)}`); assert.ok(K.dist(r.J, [r.want[0], r.J[1], r.want[2]]) < .01); }
+  { // each joint moves only what it should: swinging keeps the height, raising changes it, and the solver lands on the angle asked for
+    const s = mk('portrait'); s.block = false; const y = s.dev.oled.y; K.setJoint(s, 'armOled', 'elbow', -120); assert.ok(Math.abs(s.dev.oled.y - y) < .01); assert.ok(Math.abs(K.solveArm(s, 'armOled').q.elbow + 120) < .5); K.setJoint(s, 'armOled', 'base', 40); assert.ok(Math.abs(K.solveArm(s, 'armOled').q.base - 40) < .5); K.setJoint(s, 'armOled', 'pitch', 50); assert.ok(Math.abs(s.dev.oled.y - (8.46 + 11.02 * Math.sin(50 * Math.PI / 180))) < .01); }
+  { // a layout saved with the old arm model loads with the new one and still reaches
+    for (const k in PRESETS) { const s = mk(k); for (const a of ['armOled', 'armNitro']) { delete s.dev[a].hinge; Object.assign(s.dev[a], { hMin: 8.5, l1: 8.8, l2: 9.4, x: 12, clampW: 2.6 }); } upgradeArms(s, mk); assert.deepEqual(K.collisions(s), []); assert.equal(s.dev.armOled.l2, 11.02); } }
   assert.ok(K.solveArm(mk('stacked'), 'armNitro').need > 5); assert.equal(K.solveArm(mk('portrait'), 'armNitro').need, 0);
   const s = mk('stacked'); s.holdArms = true; K.clampToArm(s, 'nitro'); assert.ok(K.solveArm(s, 'armNitro').need < .01);
 }

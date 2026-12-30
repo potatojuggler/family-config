@@ -1,7 +1,7 @@
 // desk-configurator/js/main.js
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { baseState, PRESETS, KINDS, TYPES, label } from './state.js';
+import { baseState, upgradeArms, PRESETS, KINDS, TYPES, label } from './state.js';
 import * as K from './kin.js';
 import { planLengths, active, routeAll } from './cables.js';
 import * as P from './plan.js';
@@ -11,7 +11,7 @@ import { UI } from './ui.js';
 const $ = i => document.getElementById(i), V3 = THREE.Vector3, clone = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, params = new URLSearchParams(location.search);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window or full */ } } };
 /** Fill anything a saved layout lacks from the default, so old saves keep loading. */
-const upgrade = s => { const b = fresh('stacked'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; return fill(clone(s), b); };
+const upgrade = s => { const b = fresh('stacked'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; return fill(upgradeArms(clone(s), fresh), b); };
 function fresh(k) { const s = baseState(); s.name = PRESETS[k].name; PRESETS[k].apply(s); K.applyStack(s); planLengths(s); return s; }
 
 const H = () => app.s.desk.height;
@@ -27,9 +27,10 @@ const app = window.desk = {
 
   // ---- state
   setPath(path, v, done) {
+    if (path.startsWith('joint.')) { const [, id, j] = path.split('.'); return this.change(s => { if (s.dev[id].mon === 'nitro') s.stack.on = false; K.setJoint(s, id, j, v); }, { commit: done }); }
     this.change(s => {
       const k = path.split('.'), last = k.pop(), o = k.reduce((q, x) => q[x], s); o[last] = v; const [r, id, f] = path.split('.');
-      if (r === 'dev' && f === 'dims') (s.dev[id].src ??= {})[last] = 'you'; if (r === 'dev' && /^(hMin|hMax|l1|l2|load)$/.test(f)) (s.dev[id].src ??= {})[f] = 'you';
+      if (r === 'dev' && f === 'dims') (s.dev[id].src ??= {})[last] = 'you'; if (r === 'dev' && /^(hinge|hMin|hMax|l1|l2|load)$/.test(f)) (s.dev[id].src ??= {})[f] = 'you';
       if (r === 'dev' && id === 'nitro' && s.stack.on && 'xyz'.includes(f)) s.stack.on = false; if (r === 'dev' && f === 'x' && s.dev[id].kind === 'tray') this.carry(s, id, this.prev);
       if (r === 'cables' && f === 'adapter') { const b = id === 'oledPower' ? 'brickOled' : 'brickNitro', ac = id === 'oledPower' ? 'oledAC' : 'nitroAC'; s.dev[b].hide = !v; s.cables[ac].on = v; s.cables[id].b = v ? b + '.dc' : 'strip.out'; s.cables[id].len = s.cables[ac].len = null; this.fillLengths(s); }
       if (r === 'cables' && f === 'on' && v) this.fillLengths(s); if (path.endsWith('.mount')) this.remount(s); if (r === 'dev' && f === 'on' && s.dev[id].kind === 'lightbar') s.stack.gap = v === 'nitro' ? .5 : Math.max(1.5, s.stack.gap); if (path === 'desk.min') s.desk.height = Math.max(v, s.desk.height); if (path === 'desk.max') s.desk.height = Math.min(v, s.desk.height);

@@ -1,7 +1,7 @@
 // desk-configurator/js/cables.js
 // Cable routing: port → surface path around obstacles → desk edge → under-desk lanes → service loop in a tray → far port.
 // A cable is always drawn at its own fixed length: moving a device eats the loop; when the loop is gone the plug comes out.
-import { add, sub, mul, dist, norm, dot, lerp, clamp, axes, toWorld, dirWorld, pose, isUnder, solveArm, armOf, solveMic, boxes, frameBoxes, footprint, TRAY_GAP } from './kin.js';
+import { add, sub, mul, dist, norm, dot, lerp, clamp, axes, toWorld, dirWorld, pose, isUnder, solveArm, armOf, solveMic, boxes, frameBoxes, footprint, TRAY_GAP, ARM } from './kin.js';
 import { TYPES } from './state.js';
 
 const PLUG = { ac: 1.5, out: 1.5, pwr: 1.4, video: 1.5, gpu1: 1.6, gpu2: 1.6, outlet: 1.3 };   // stiff connector + strain relief, inches
@@ -81,7 +81,7 @@ function exits(s) {
   const lim = s.desk.w / 2 - .8, ok = x => Math.abs(x) <= lim && !blocked.some(b => x > b[0] && x < b[1]) && !used.some(u => Math.abs(u - x) < .42);
   const jobs = []; for (const [id, c] of Object.entries(s.cables)) if (active(s, id)) for (const e of ['a', 'b']) {
     const [d] = c[e].split('.'), v = s.dev[d]; if (!v || isUnder(v)) continue; if (d === 'micarm' && m.mount !== 'rear') continue; if (v.kind === 'controller') continue;
-    const arm = v.kind === 'lightbar' ? armOf(s, v.on) : armOf(s, d); const x = arm ? s.dev[arm].x + (s.dev[arm].x > s.dev[s.dev[arm].mon].x ? 1 : -1) * -(s.dev[arm].clampW / 2 + .6) : d === 'micarm' ? m.pos + (m.pos > 0 ? -1.7 : 1.7) : port(s, c[e]).p[0];
+    const arm = v.kind === 'lightbar' ? armOf(s, v.on) : armOf(s, d); const x = arm ? s.dev[arm].x + (solveArm(s, arm).f[0] < 0 ? -1 : 1) * (s.dev[arm].clampW / 2 + .6) : d === 'micarm' ? m.pos + (m.pos > 0 ? -1.7 : 1.7) : port(s, c[e]).p[0];
     jobs.push({ k: id + e, x: c.exitX != null && e === 'a' ? c.exitX : x });
   }
   for (const j of jobs) { let x = clamp(j.x, -lim, lim); for (let i = 1; !ok(x) && i < 700; i++) x = j.x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .11; used.push(x); out[j.k] = x; }
@@ -136,12 +136,14 @@ function leg(s, X, id, e, r, lane) {
   if (v.kind === 'pc') { const x = X.E[id + e]; const zz = Math.max(P1[2], zr - s.desk.wallGap + r + .3); res.pts = [P0, [P1[0], P1[1], zz, .6], [P1[0], Math.max(1.4, P1[1] - 2.2), zz, .8], [x, 1.1, Math.min(zz, zr + .5), .6], ...wrapRear(x).slice(1)]; res.under = res.pts.at(-1); return res; }
   const mon = v.kind === 'lightbar' ? v.on : armOf(s, d) ? d : null, aid = mon && armOf(s, mon);
   if (aid && !s.dev[aid].hide) {
-    const A = solveArm(s, aid), x = X.E[id + e], k = { power: -.24, display: .24, usb: 0, audio: 0 }[c.type], side = norm([A.J[2] - A.E[2], 0, A.E[0] - A.J[0]]), s1 = norm([A.E[2] - A.B[2], 0, A.B[0] - A.E[0]]);
-    const on = (a, b, t, dn, sd) => add(lerp(a, b, t), add([0, -dn, 0], mul(sd, k))), y1 = A.pivot - 1.4, L0 = [A.B[0], y1, A.B[2]], L1 = [A.E[0], y1, A.E[2]];
-    const dip = id === 'bar' ? .6 : 0, a1 = add(P1, add([0, -.9 - dip, 0], mul(A.back, 1.0))), bow = add(on(A.J, A.E, 0, 2.7, side), mul(A.back, -.1));
-    const px = x, pz = zr + 1.4;
-    res.pts = [P0, P1, [...a1, 2], [...bow, 2], [...on(A.J, A.E, .3, 1.15 + r, side), 1], [...on(A.J, A.E, .82, 1.15 + r, side), 1.5], [...on(L1, A.J, .07, 2.5, side), 2], [...on(L1, L0, .22, .95 + r, s1), 1.5], [...on(L1, L0, .8, .95 + r, s1), 1.5],
-      [A.B[0] + Math.sign(px - A.B[0]) * (.95 + r), y1 - 2.6, A.B[2] - .1 + k, 1], [px, 2.2, pz + k * .6, 1.2], [px, .7, zr + .7, .5], ...wrapRear(px).slice(1)];
+    const A = solveArm(s, aid), x = X.E[id + e], k = { power: -.24, display: .24, usb: 0, audio: 0 }[c.type], side = [A.e[2] * k, 0, -A.e[0] * k], s1 = [A.f[2] * k, 0, -A.f[0] * k], th = A.q.pitch * Math.PI / 180;
+    const below = add(mul(A.e, Math.sin(th)), [0, -Math.cos(th), 0]), run = (t, dn) => add(add(lerp(A.pin, A.H, t), mul(below, dn + r)), side), yl = ARM.link + A.rise, chan = (d, y) => add([A.B[0] + A.f[0] * d, y, A.B[2] + A.f[2] * d], s1), L = s.dev[aid].l1;
+    // slack loop: round the riser on the short side between the sprung arm above and the slot in the lower link
+    const bi = sub(A.e, A.f), out = Math.hypot(...bi) > .35 ? norm(bi) : [A.f[2], 0, -A.f[0]], around = (v, d, y) => add(add([A.E[0], y, A.E[2]], mul(v, d + r)), side), z = zr + .9;
+    // the light bar's lead comes from above, so it passes the mounting plate on the side away from the arm
+    const w = A.M.u[0], sd = mul(w, dot(w, A.e) < 0 ? -3.1 : 3.1), past = y => add(add([A.V[0], A.J[1] + y, A.V[2]], sd), mul(A.hb, .5 + r));
+    res.pts = [P0, P1, ...(d === 'lightbar' ? [[...past(2.6), 1.2], [...past(-1.6), 1.2]] : [[...add(P1, add([0, -.8, 0], mul(A.hb, .9))), 1.5]]), [...add(add(A.J, add(mul(below, 1.9), [0, -2.2 * Math.max(0, Math.sin(th)), 0])), side), 2], [...run(.2, 1.15), 1.5], [...run(.8, 1.15), 1.5], [...around(A.e, Math.max(2.5, 1.5 + 1.4 * Math.sin(th)), yl + 3.8), 1], [...around(out, 1.75, yl + 3), 1], [...chan(L - 1.9, yl + 2.6), 1], [...chan(L - 2.2, yl + .8), .6], [...chan(1.5, yl + .8), .6], [...chan(1.3, yl - .5), .8],
+      [...chan(1.3, 1.1), .8], [x, .75, z + .6 + k * .6, 1], ...wrapRear(x)];
     res.arm = aid; res.under = res.pts.at(-1); return res;
   }
   if (v.kind === 'micarm') {
@@ -238,10 +240,11 @@ export function planLengths(s) {
 }
 /** Does any cable pass through something solid? Returns [cable, thing, point]. */
 export function clipping(s, R) {
+  const IN = /link1|post|clamp|under|spine/;   // parts of its own arm a cable may run inside or along
   const out = [], T = s.desk.t, W = s.desk.w / 2, Z = s.desk.d / 2, all = Object.keys(s.dev).filter(k => s.dev[k].kind !== 'tray' && s.dev[k].kind !== 'clip').flatMap(k => boxes(s, k).map(b => ({ id: k, ...b }))), F = frameBoxes(s).map(b => ({ id: 'frame', ...b }));
   for (const id in R) {
     if (id === '$') continue; const c = s.cables[id], own = [c.a, c.b].map(q => q.split('.')[0]), mon = own.map(o => s.dev[o]?.on ?? o), arms = mon.map(o => armOf(s, o)); const P = R[id].pts;
-    const seen = new Set(), solid = [...all.filter(b => !own.includes(b.id) && !arms.includes(b.id) && !mon.includes(b.id)), ...(own.some(o => o.startsWith('leg')) ? [] : F)];
+    const seen = new Set(), solid = [...all.filter(b => !own.includes(b.id) && !(arms.includes(b.id) && IN.test(b.tag)) && !mon.includes(b.id)), ...(own.some(o => o.startsWith('leg')) ? [] : F)];
     for (let i = 1; i < P.length; i++) for (let k = 0, n = Math.ceil(dist(P[i], P[i - 1]) / .4); k < n; k++) {
       const p = lerp(P[i - 1], P[i], k / n); if (Math.abs(p[0]) < W - .02 && Math.abs(p[2]) < Z - .02 && p[1] < -.02 && p[1] > -T + .02 && !seen.has('desktop')) { seen.add('desktop'); out.push([id, 'desktop', p]); }
       for (const b of solid) { if (seen.has(b.id)) continue; const d = sub(p, b.c); if (b.u.every((u, j) => Math.abs(dot(d, u)) < b.h[j] - .03)) { seen.add(b.id); out.push([id, b.id, p]); } }
