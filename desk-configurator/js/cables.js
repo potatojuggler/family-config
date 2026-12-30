@@ -40,7 +40,9 @@ function blockHit(a, b, q) {
 }
 const grow = (q, m) => ({ ...q, hx: q.hx + m, hz: q.hz + m });
 export function path2(a, b, obs, m, bound) {
-  const Q = obs.map(q => grow(q, m)).filter(q => !blockHit(a, a.map(v => v + 1e-3), q) && !blockHit(b, b.map(v => v + 1e-3), q)), free = (p, q) => !Q.some(o => blockHit(p, q, o));
+  const clear = q => !blockHit(a, a.map(v => v + 1e-3), q) && !blockHit(b, b.map(v => v + 1e-3), q);
+  // keep the full margin where there is room; squeeze past things an end is already close to
+  const Q = obs.map(q => [m, .2, .1].map(k => grow(q, k)).find(clear)).filter(Boolean), free = (p, q) => !Q.some(o => blockHit(p, q, o));
   if (free(a, b)) return [a, b];
   const N = [a, b]; for (const q of Q) { const r = q.ry * Math.PI / 180, c = Math.cos(r), n = Math.sin(r); for (const i of [-1, 1]) for (const j of [-1, 1]) { const x = q.hx * i, z = q.hz * j, p = [q.x + x * c + z * n, q.z - x * n + z * c]; if (bound(p) && !Q.some(o => o !== q && blockHit(p, p.map(v => v + 1e-3), o))) N.push(p); } }
   const D = N.map(() => 1e9), prev = [], done = [], h = i => Math.hypot(N[i][0] - b[0], N[i][1] - b[1]); D[0] = 0;

@@ -35,14 +35,6 @@ export function pose(s, id) {
 const KIND_UNDER = new Set(['tray', 'hub', 'strip', 'brick', 'ctrlbox', 'handset', 'clip']);
 export const isUnder = v => KIND_UNDER.has(v.kind);
 
-/** Put the upper monitor directly above the OLED so their closest edges are exactly `gap` apart. */
-export function applyStack(s) {
-  if (!s.stack.on) return;
-  const o = s.dev.oled, n = s.dev.nitro, top = toWorld(pose(s, 'oled'), [0, o.dims.h / 2, 0]);
-  const u = axes(o.ry, s.stack.tilt, 0), c = add(add(top, [0, s.stack.gap, 0]), mul(u[1], n.dims.h / 2));
-  Object.assign(n, { x: c[0], y: c[1], z: c[2], ry: o.ry, rx: s.stack.tilt, rz: 0 });
-}
-
 /** Fixed parts of the arm, inches: plate, short post, cable-channel link, riser tube, elbow block; plan offsets of the hinge and the head swivel. */
 export const ARM = { plate: .3, link: 2.2, linkH: 1.7, block: 6.3, hinge: 1.5, head: .8, neck: 1.2, tilt: 1.1, back: 1.9 };
 const yaw = d => Math.atan2(d[0], d[2]) / R, wrap = d => ((d + 540) % 360) - 180;

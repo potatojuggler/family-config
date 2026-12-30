@@ -19,7 +19,7 @@ export const KINDS = {
   micarm: { label: 'Microphone and boom arm', group: 'Desktop', at: 'mic' },
   tray: { label: 'Cable tray', group: 'Under the desk', at: 'under', ...D(24, 3, 5) },
   hub: { label: 'USB hub (existing)', group: 'Under the desk', at: 'under', ...D(4.6, 0.95, 2.1), watts: 20 },
-  strip: { label: 'Power strip (existing)', group: 'Under the desk', at: 'under', ...D(12, 1.5, 2.0) },
+  strip: { label: 'Power strip', group: 'Under the desk', at: 'under', ...D(12, 1.5, 2.0) },
   brick: { label: 'Monitor power adapter', group: 'Under the desk', at: 'under', ...D(5.0, 1.25, 2.1) },
   ctrlbox: { label: 'Desk motor controller', group: 'Under the desk', at: 'under', ...D(8.6, 1.7, 3.6), watts: 180 },
   handset: { label: 'Desk height controller', group: 'Under the desk', at: 'under', ...D(4.4, 0.95, 2.4) },
@@ -47,30 +47,29 @@ export const TYPES = {
 export function baseState() {
   const c = -4;
   return {
-    v: 1, name: 'Stacked monitors', units: 'in',
+    v: 1, name: 'Portrait secondary', units: 'in',
     desk: { w: 74, d: 25.625, t: 1.125, height: 29.5, min: 24, max: 50, wallGap: 3, legX: 27, outletX: 33, outletY: 14 },
     seat: { x: c, eye: 48, dist: 27 },
-    stack: { on: true, gap: 1.5, tilt: 8 },
     holdArms: false, snap: 0.5, block: true, controllerPlugged: false,
     spine: { on: true, len: 50 },
     hubPorts: 7, stripOutlets: 8, stripAmps: 15, volts: 120,
     padStyle: { color: '#0c0c0d', material: 'cloth' },
     dev: {
-      oled: dev('oled', c, -4.3, { y: 10.2 }),
-      nitro: dev('nitro', c, -4.3, { y: 27 }),
-      armOled: arm('oled', c - 4.2, { label: 'Arm for the 27" OLED' }),
-      armNitro: arm('nitro', c + 10, { label: 'Arm for the 32" Nitro' }),
+      oled: dev('oled', c, -4.3, { y: 12.1 }),
+      nitro: dev('nitro', -24.2, -1.4, { y: 15.4, rz: 90, ry: 10 }),
+      armOled: arm('oled', c + 3.6, { label: 'Arm for the 27" OLED' }),
+      armNitro: arm('nitro', c - 2, { elbow: 'left', label: 'Arm for the 32" Nitro' }),
       lightbar: dev('lightbar', 0, 0, { on: 'oled', off: 0 }),
       pc: dev('pc', 30.6, -0.2),
       keyboard: dev('keyboard', c, 6.6),
       pad: dev('pad', 13.2, 2.4),
       mouse: dev('mouse', 11.5, 4.5, { y: 0.16 }),
       dock: dev('dock', 21.8, -10.2),
-      spkL: dev('speaker', c - 20.2, -9.6, { ry: 14, label: 'Left speaker' }),
+      spkL: dev('speaker', -13, -1.2, { ry: 14, label: 'Left speaker' }),
       spkR: dev('speaker', c + 20.6, -10.2, { ry: -10, label: 'Right speaker' }),
-      controller: dev('controller', -27.5, 6.5, { ry: 12 }),
+      controller: dev('controller', -21, 8.4, { ry: 12 }),
       mesh: dev('mesh', -31.5, -9.4),
-      micarm: { kind: 'micarm', mount: 'left', pos: -1, la: 16, lb: 16, use: 1, inUse: { x: -13.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } },
+      micarm: { kind: 'micarm', mount: 'left', pos: 6, la: 16, lb: 16, use: 1, inUse: { x: -13.5, y: 10.5, z: 15 }, park: { x: -33.4, y: 9, z: 8.5 } },
       trayData: dev('tray', -2, -6.7, { label: 'Data tray', dims: { w: 24, h: 3, d: 5 } }),
       trayPower: dev('tray', 22.8, -6.7, { label: 'Power tray', dims: { w: 23, h: 3, d: 5 } }),
       hub: dev('hub', -11.3, -7.9),
@@ -79,7 +78,7 @@ export function baseState() {
       brickNitro: dev('brick', -20.5, -7.9, { hide: true, label: 'Nitro power adapter' }),
       ctrlbox: dev('ctrlbox', 2, 0),
       handset: dev('handset', 31.5, 11.4),
-      clip: dev('clip', -25, 11.6),
+      clip: dev('clip', -20, 11.6),
     },
     cables: {
       pcPower: cable('PC power', 'power', 'pc.ac', 'strip.out', 'trayPower', .32, 12),
@@ -105,7 +104,7 @@ export function baseState() {
       motorL: cable('Left motor', 'desk', 'legL.motor', 'ctrlbox.m1', 'cavity', .22, 4),
       motorR: cable('Right motor', 'desk', 'legR.motor', 'ctrlbox.m2', 'cavity', .22, 4),
       handset: cable('Height controller', 'desk', 'handset.data', 'ctrlbox.hs', 'cavity', .18, 6),
-      main: cable('Main power (strip to wall)', 'power', 'strip.cord', 'wall.outlet', 'trayPower', .36, 8, { captive: true, color: '#e9e7e2' }),
+      main: cable('Main power (strip to wall)', 'power', 'strip.cord', 'wall.outlet', 'trayPower', .36, 8, { captive: true, replace: true, color: '#e9e7e2' }),
     },
     light: { preset: 'day', bar: true, barLevel: 1, bias: true, rgb: true },
   };
@@ -116,32 +115,29 @@ export const label = (s, id) => s.dev[id]?.label ?? KINDS[s.dev[id]?.kind]?.labe
 /** Layouts saved before the arms were modelled on the real PS1S: swap in its geometry and move the clamps to where it can reach. `fresh(name)` builds a preset. */
 export function upgradeArms(s, fresh) {
   const arms = Object.keys(s.dev).filter(k => s.dev[k].kind === 'arm' && s.dev[k].hinge == null); if (!arms.length) return s;
-  const n = s.dev.nitro, d = fresh(s.stack?.on ? 'stacked' : Math.abs(n.rz % 180) > 45 ? 'portrait' : 'side');
-  for (const k of arms) { const v = s.dev[k], q = d.dev[k] ?? d.dev.armOled; for (const f of ['hinge', 'hMin', 'hMax', 'l1', 'l2', 'load', 'clampW', 'clampD']) if (v.src?.[f] !== 'you') v[f] = q[f]; v.x = q.x; v.elbow = q.elbow; }
-  if (s.stack?.tilt === 14) s.stack.tilt = d.stack.tilt; if (!s.stack?.on) Object.assign(n, { x: d.dev.nitro.x, z: d.dev.nitro.z, ry: d.dev.nitro.ry }); return s;
+  const n = s.dev.nitro, stacked = s.stack?.on && { armOled: -8.2, armNitro: 6 }, d = fresh(stacked || Math.abs(n.rz % 180) > 45 ? 'portrait' : 'side');
+  for (const k of arms) { const v = s.dev[k], q = d.dev[k] ?? d.dev.armOled; for (const f of ['hinge', 'hMin', 'hMax', 'l1', 'l2', 'load', 'clampW', 'clampD']) if (v.src?.[f] !== 'you') v[f] = q[f]; v.x = stacked?.[k] ?? q.x; v.elbow = stacked ? 'auto' : q.elbow; }
+  if (!stacked) Object.assign(n, { x: d.dev.nitro.x, z: d.dev.nitro.z, ry: d.dev.nitro.ry }); return s;
+}
+
+/** The stacked arrangement is gone: move the pieces it placed to the portrait layout, keeping sizes, cable lengths and everything else. */
+export function unstack(s, d) {
+  for (const id of ['oled', 'nitro', 'armOled', 'armNitro', 'spkL', 'controller', 'clip', 'micarm', 'lightbar']) for (const f of ['x', 'y', 'z', 'ry', 'rx', 'rz', 'elbow', 'mount', 'pos', 'inUse', 'park', 'on']) if (s.dev[id] && f in d.dev[id]) s.dev[id][f] = d.dev[id][f];
+  s.seat.x = d.seat.x; s.name = d.name; return s;
 }
 
 // Presets start from the default and only move things.
 export const PRESETS = {
-  stacked: { name: 'Stacked monitors', apply() {} },
+  portrait: { name: 'Portrait secondary', apply() {} },
   side: {
     name: 'Side by side', apply(s) {
-      s.stack.on = false; s.seat.x = 1;
+      s.seat.x = 1;
       Object.assign(s.dev.oled, { x: 1, z: -4.3, y: 11 });
-      Object.assign(s.dev.nitro, { x: -24.4, z: -.3, y: 13.3, ry: 24, rx: 0 });
-      s.dev.armOled.x = 5; s.dev.armNitro.x = -24.1;
+      Object.assign(s.dev.nitro, { x: -24.4, z: -.3, y: 13.3, ry: 24, rz: 0 });
+      s.dev.armOled.x = 5; Object.assign(s.dev.armNitro, { x: -24.1, elbow: 'auto' }); Object.assign(s.dev.controller, { x: -27.5, z: 6.5 }); s.dev.clip.x = -25;
       s.dev.keyboard.x = -3.2; s.dev.spkL.x = -14.2; s.dev.spkL.z = 0.6; s.dev.spkR.x = 22.1; s.dev.spkR.z = -10.2; s.dev.dock.x = 12.2;
       s.dev.lightbar.on = 'oled'; s.dev.mesh.x = -33.5; s.dev.mesh.z = -9.9;
       Object.assign(s.dev.micarm, { pos: 9.5, inUse: { x: -10, y: 10.5, z: 15 }, park: { x: -31.5, y: 9, z: 11.2 } });
-    },
-  },
-  portrait: {
-    name: 'Portrait secondary', apply(s) {
-      s.stack.on = false;
-      Object.assign(s.dev.nitro, { x: -24.2, z: -1.4, y: 15.4, rz: 90, ry: 10, rx: 0 });
-      s.dev.armOled.x = -.4; Object.assign(s.dev.armNitro, { x: -6, elbow: 'left' }); s.dev.spkL.x = -13; s.dev.spkL.z = -1.2; s.dev.oled.y = 12.1;
-      s.dev.controller.x = -21; s.dev.controller.z = 8.4; s.dev.clip.x = -20;
-      Object.assign(s.dev.micarm, { pos: 6, inUse: { x: -13.5, y: 10.5, z: 15 }, park: { x: -33.4, y: 9, z: 8.5 } });
     },
   },
 };

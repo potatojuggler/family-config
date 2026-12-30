@@ -1,7 +1,7 @@
 // desk-configurator/js/main.js
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { baseState, upgradeArms, PRESETS, KINDS, TYPES, label } from './state.js';
+import { baseState, upgradeArms, unstack, PRESETS, KINDS, TYPES, label } from './state.js';
 import * as K from './kin.js';
 import { planLengths, active, routeAll } from './cables.js';
 import * as P from './plan.js';
@@ -11,12 +11,12 @@ import { UI } from './ui.js';
 const $ = i => document.getElementById(i), V3 = THREE.Vector3, clone = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion:reduce)').matches, params = new URLSearchParams(location.search);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window or full */ } } };
 /** Fill anything a saved layout lacks from the default, so old saves keep loading. */
-const upgrade = s => { const b = fresh('stacked'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; return fill(upgradeArms(clone(s), fresh), b); };
-function fresh(k) { const s = baseState(); s.name = PRESETS[k].name; PRESETS[k].apply(s); K.applyStack(s); planLengths(s); return s; }
+const upgrade = s => { const b = fresh('portrait'), fill = (t, d) => { for (const k in d) if (!(k in t)) t[k] = clone(d[k]); else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && t[k]) fill(t[k], d[k]); return t; }; const q = upgradeArms(clone(s), fresh); delete q.stack; return fill(q, b); };
+function fresh(k) { const s = baseState(); s.name = PRESETS[k].name; PRESETS[k].apply(s); planLengths(s); return s; }
 
 const H = () => app.s.desk.height;
 const CAMS = {
-  seated: { name: 'Seated', fov: 60, at: s => { const e = K.eye(s); return [[e[0], e[1] + H(), e[2] + 3], [s.dev.oled.x, H() + (s.stack.on ? 12 : 8), s.dev.oled.z]]; } },
+  seated: { name: 'Seated', fov: 60, at: s => { const e = K.eye(s); return [[e[0], e[1] + H(), e[2] + 3], [s.dev.oled.x, H() + 8, s.dev.oled.z]]; } },
   front: { name: 'Front', fov: 32, at: () => [[0, H() + 13, 134], [0, H() + 6, 0]] }, left: { name: 'Left', fov: 34, at: () => [[-82, H() + 38, 92], [-1, H() + 6, 0]] }, right: { name: 'Right', fov: 34, at: () => [[86, H() + 36, 88], [2, H() + 6, 0]] },
   top: { name: 'Top', fov: 34, at: () => [[0, H() + 124, 6], [0, H(), 0]] }, rear: { name: 'Rear', fov: 36, at: () => [[34, H() + 26, -112], [2, H() + 5, 0]] }, under: { name: 'Underside', fov: 50, at: s => [[-3, Math.max(2.5, H() - 26), 30], [4, H() - 2, -5]] },
   cables: { name: 'Cable close-up', fov: 40, at: s => { const c = app.selCable && app.R[app.selCable]?.coil, x = c?.x ?? s.dev.trayData.x, y = H() - 5; return [[x - 9, y - 11, 19], [x, y + 1, -7]]; } }, free: { name: 'Free', fov: 0 },
@@ -27,21 +27,21 @@ const app = window.desk = {
 
   // ---- state
   setPath(path, v, done) {
-    if (path.startsWith('joint.')) { const [, id, j] = path.split('.'); return this.change(s => { if (s.dev[id].mon === 'nitro') s.stack.on = false; K.setJoint(s, id, j, v); }, { commit: done }); }
+    if (path.startsWith('joint.')) { const [, id, j] = path.split('.'); return this.change(s => { K.setJoint(s, id, j, v); }, { commit: done }); }
     this.change(s => {
       const k = path.split('.'), last = k.pop(), o = k.reduce((q, x) => q[x], s); o[last] = v; const [r, id, f] = path.split('.');
       if (r === 'dev' && f === 'dims') (s.dev[id].src ??= {})[last] = 'you'; if (r === 'dev' && /^(hinge|hMin|hMax|l1|l2|load)$/.test(f)) (s.dev[id].src ??= {})[f] = 'you';
-      if (r === 'dev' && id === 'nitro' && s.stack.on && 'xyz'.includes(f)) s.stack.on = false; if (r === 'dev' && f === 'x' && s.dev[id].kind === 'tray') this.carry(s, id, this.prev);
+      if (r === 'dev' && f === 'x' && s.dev[id].kind === 'tray') this.carry(s, id, this.prev);
       if (r === 'cables' && f === 'adapter') { const b = id === 'oledPower' ? 'brickOled' : 'brickNitro', ac = id === 'oledPower' ? 'oledAC' : 'nitroAC'; s.dev[b].hide = !v; s.cables[ac].on = v; s.cables[id].b = v ? b + '.dc' : 'strip.out'; s.cables[id].len = s.cables[ac].len = null; this.fillLengths(s); }
-      if (r === 'cables' && f === 'on' && v) this.fillLengths(s); if (path.endsWith('.mount')) this.remount(s); if (r === 'dev' && f === 'on' && s.dev[id].kind === 'lightbar') s.stack.gap = v === 'nitro' ? .5 : Math.max(1.5, s.stack.gap); if (path === 'desk.min') s.desk.height = Math.max(v, s.desk.height); if (path === 'desk.max') s.desk.height = Math.min(v, s.desk.height);
+      if (r === 'cables' && f === 'on' && v) this.fillLengths(s); if (path.endsWith('.mount')) this.remount(s); if (path === 'desk.min') s.desk.height = Math.max(v, s.desk.height); if (path === 'desk.max') s.desk.height = Math.min(v, s.desk.height);
     }, { commit: done });
   },
   /** Things lying in a tray travel with it. */
   carry(s, id, from) { const t = s.dev[id], dx = t.x - from.dev[id].x, dz = t.z - from.dev[id].z; for (const k in s.dev) { const v = s.dev[k], p = from.dev[k]; if (k === id || !p || !K.isUnder(v) || v.kind === 'tray') continue; if (Math.abs(p.x - from.dev[id].x) < t.dims.w / 2 && Math.abs(p.z - from.dev[id].z) < t.dims.d / 2 && v.x === p.x && v.z === p.z) { v.x += dx; v.z += dz; } } },
   fillLengths(s) { const t = clone(s); planLengths(t); for (const k in s.cables) s.cables[k].len ??= t.cables[k].len; },
-  remount(s) { const m = s.dev.micarm, x = s.seat.x; Object.assign(m, { left: { pos: -1, inUse: { x: x - 9.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } }, right: { pos: 11, inUse: { x: x + 12, y: 11, z: 16 }, park: { x: 31, y: 24, z: 6 } }, rear: { pos: -35.2, inUse: { x: x - 13, y: 10.5, z: 9.5 }, park: { x: -34, y: 8, z: -2 } } }[m.mount]); },
+  remount(s) { const m = s.dev.micarm, x = s.seat.x; Object.assign(m, { left: { pos: -1, inUse: { x: x - 9.5, y: 10.5, z: 14 }, park: { x: -29.5, y: 9, z: -7 } }, right: { pos: 11, inUse: { x: x + 12, y: 11, z: 16 }, park: { x: 31, y: 24, z: 6 } }, rear: { pos: 11.6, inUse: { x: x + 11, y: 10.5, z: 14 }, park: { x: 12.5, y: 12, z: -5 } } }[m.mount]); },
   /** Run an edit. commit:false is a live drag; the undo step is recorded once at the end. */
-  change(fn, { commit = true, only = null } = {}) { this.prev ??= clone(this.s); fn(this.s); K.applyStack(this.s); for (const m of ['nitro', 'oled']) if (!(m === 'nitro' && this.s.stack.on && !this.s.holdArms)) K.clampToArm(this.s, m); if (commit) this.commit(); else this.live(only); },
+  change(fn, { commit = true, only = null } = {}) { this.prev ??= clone(this.s); fn(this.s); for (const m of ['nitro', 'oled']) K.clampToArm(this.s, m); if (commit) this.commit(); else this.live(only); },
   live(only) { this.scene.view.layer = this.ui.tab === 'steps' ? this.layer() : null; this.scene.sync(this.s, only); this.R = this.scene.routes; this.marks(); this.dirty = true; },
   commit() { const a = JSON.stringify(this.prev), b = JSON.stringify(this.s); if (this.prev && a !== b) { this.hist.push(a); if (this.hist.length > 120) this.hist.shift(); this.fut = []; } this.prev = null; this.refresh(); },
   refresh() { this.live(); this.retag(); this.C = P.checks(this.s, this.R); store.set('desk-current', this.s); const bad = this.C.filter(c => c.sev === 'bad').length, w = this.C.filter(c => c.sev === 'warn').length, b = $('status'); b.textContent = bad ? `${bad} to fix${w ? `, ${w} warning${w > 1 ? 's' : ''}` : ''}` : w ? `${w} warning${w > 1 ? 's' : ''}` : 'All clear'; b.className = bad ? 'bad' : w ? 'warn' : ''; $('undo').disabled = !this.hist.length; $('redo').disabled = !this.fut.length; $('name').textContent = this.s.name; const h = $('height'); h.min = this.s.desk.min; h.max = this.s.desk.max; h.value = this.s.desk.height; $('heightOut').textContent = P.fmt(this.s, this.s.desk.height); this.ui.draw(); },
@@ -95,10 +95,10 @@ const app = window.desk = {
   // ---- buttons
   act(a, v, id) {
     const S = this.s, F = {
-      portrait: () => this.change(s => { const m = s.dev[id]; if (id === 'nitro') s.stack.on = false; m.rz = Math.abs(m.rz % 180) > 45 ? 0 : 90; const low = Math.min(...K.boxes(s, id).flatMap(K.corners).map(c => c[1])); if (low < 1) m.y += 1 - low; }), mic: () => this.swing(+v),
+      portrait: () => this.change(s => { const m = s.dev[id]; m.rz = Math.abs(m.rz % 180) > 45 ? 0 : 90; const low = Math.min(...K.boxes(s, id).flatMap(K.corners).map(c => c[1])); if (low < 1) m.y += 1 - low; }), mic: () => this.swing(+v),
       isolate: () => { const q = this.scene.view; q.mode = 'isolate'; q.cables = this.cablesOf(id); this.scene.paint(); this.legend(); this.setXray(.8); }, step: () => this.showStep(+v), trace: () => { this.trace = this.trace === id ? null : id; this.live(); this.ui.draw(); if (this.trace) this.follow(id); else this.goto(this.scene.view.layer.q.cam); }, mode: () => { const q = this.scene.view; q.mode = v; if (v === 'isolate' && !q.cables) { q.cables = this.sel ? this.cablesOf(this.sel) : null; if (!q.cables?.length) { this.toast('Select a cable or device first'); q.mode = 'real'; } } this.scene.paint(); this.legend(); this.ui.draw(); }, follow: () => this.follow(id),
       dup: () => this.change(s => { let n = 2; const k = id.split('#')[0]; while (s.dev[`${k}#${n}`]) n++; const q = `${k}#${n}`, o = s.dev[id]; s.dev[q] = { ...clone(o), label: `${label(s, k)} ${n}` }; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [3, 0], [-3, 0], [-4, 0], [-5, 0], [-6, 0]]) { s.dev[q].x = o.x + dx * (o.dims.w + .5); s.dev[q].z = o.z + dz * (o.dims.d + .5); if (!K.collisions(s, q).length) break; } this.sel = q; }), del: () => { this.sel = null; this.change(s => { delete s.dev[id]; }); },
-      home: () => this.change(s => { const d = fresh('stacked').dev[id]; if (d) s.dev[id] = d; }), reset: () => this.load('preset:stacked'), via: () => { this.change(s => { const r = this.R[id], U = r.U, i = Math.floor(U.length / 2), p = K.lerp(U[Math.max(0, i - 1)].slice(0, 3), U[i], .5); s.cables[id].via.push([p[0], Math.min(9, p[2] + 2)]); }); this.handles(); this.goto('under'); }, unvia: () => { this.change(s => { s.cables[id].via.pop(); }); this.handles(); },
+      home: () => this.change(s => { const d = fresh('portrait').dev[id]; if (d) s.dev[id] = d; }), reset: () => this.load('preset:portrait'), via: () => { this.change(s => { const r = this.R[id], U = r.U, i = Math.floor(U.length / 2), p = K.lerp(U[Math.max(0, i - 1)].slice(0, 3), U[i], .5); s.cables[id].via.push([p[0], Math.min(9, p[2] + 2)]); }); this.handles(); this.goto('under'); }, unvia: () => { this.change(s => { s.cables[id].via.pop(); }); this.handles(); },
       plan: () => { this.change(s => planLengths(s)); this.toast('Lengths planned for this layout'); }, tape: () => { this.tape = this.tape ? null : []; this.ui.draw(); }, clear: () => { this.clearLines(); this.ui.draw(); }, pair: () => { const [p, q] = this.pair; if (p === q) return; const g = P.gapBetween(S, p, q); this.clearLines(); this.line(g.a, g.b, P.fmt(S, g.d, 2)); this.ui.draw(); }, light: () => { this.change(s => { s.light.preset = v; }); this.relight(); this.live(); this.ui.draw(); },
       clean: () => { const on = document.body.classList.toggle('clean'); $('show').hidden = !on; this.onPanel(); }, save: () => this.save(), load: () => this.load(v), forget: () => this.forget(v), shot: () => this.shot(), copylist: () => this.copyList(),
     }; F[a]?.();
@@ -126,15 +126,15 @@ function begin(id, via, point) {
 }
 const snap = v => app.s.snap ? Math.round(v / app.s.snap) * app.s.snap : v;
 function onPad(s, id) { const v = s.dev[id], p = Object.values(s.dev).find(q => q.kind === 'pad' && !q.hide && Math.abs(v.x - q.x) < q.dims.w / 2 - .5 && Math.abs(v.z - q.z) < q.dims.d / 2 - .5); if (v.kind === 'mouse' || v.kind === 'controller') v.y = p ? p.dims.h : 0; }
-function fits(s, id) { K.applyStack(s); const own = K.armOf(s, id), n = K.collisions(s, id).filter(c => !drag?.had?.has(c.slice(0, 2).join()) && c[1] !== 'wall' + own); return !n.length; }
+function fits(s, id) { const own = K.armOf(s, id), n = K.collisions(s, id).filter(c => !drag?.had?.has(c.slice(0, 2).join()) && c[1] !== 'wall' + own); return !n.length; }
 function moveBy(id, dx, dy, dz, base = app.s) {
   const only = new Set([...app.cablesOf(id), ...(['oled', 'nitro'].includes(id) ? ['bar', ...app.cablesOf('nitro')] : []), ...(app.s.dev[id].kind === 'arm' ? app.cablesOf(app.s.dev[id].mon) : [])]);
   app.change(s => {
     const v = s.dev[id], b = base.dev[id], k = v.kind, W = s.desk.w / 2, put = (x, y, z) => { if (k === 'arm') v.x = K.clamp(x ?? v.x, -W + 1.6, W - 1.6); else if (k === 'lightbar') v.off = K.clamp(b.off + dx, -6, 6); else if (k === 'micarm') { const t = v.use > .5 ? 'inUse' : 'park'; v[t] = { x: b[t].x + dx, y: Math.max(2, b[t].y + dy), z: b[t].z + dz }; } else { v.x = x; if (k === 'oled' || k === 'nitro') v.y = y; v.z = k === 'clip' || k === 'handset' ? b.z : z; } };
-    if (k === 'nitro' && s.stack.on && (dx || dy || dz)) { s.stack.on = false; app.toast('Nitro is no longer locked above the OLED'); } if (k === 'arm') return put(snap(b.x + dx)); if (k === 'lightbar' || k === 'micarm') return put();
+    if (k === 'arm') return put(snap(b.x + dx)); if (k === 'lightbar' || k === 'micarm') return put();
     const x1 = dx ? snap(b.x + dx) : b.x, y1 = dy ? snap(b.y + dy) : b.y, z1 = dz ? snap(b.z + dz) : b.z, was = { x: v.x, y: v.y, z: v.z }; const clampDesk = () => { if (k === 'oled' || k === 'nitro' || !s.block) return; const cs = K.boxes(s, id).flatMap(K.corners), Z = s.desk.d / 2, over = i => [Math.max(...cs.map(c => c[i])), Math.min(...cs.map(c => c[i]))]; const [a, b2] = over(0), [c, d] = over(2); if (a > W) v.x -= a - W; if (b2 < -W) v.x -= b2 + W; if (c > Z) v.z -= c - Z; if (d < -Z) v.z -= d + Z; };
-    const tryAt = (x, y, z) => { put(x, y, z); onPad(s, id); clampDesk(); if (k === 'oled' || k === 'nitro') { K.applyStack(s); K.clampToArm(s, id); } if (k === 'tray') app.carry(s, id, base); return !s.block || fits(s, id); };
-    if (!(tryAt(x1, y1, z1) || tryAt(x1, was.y, was.z) || tryAt(was.x, was.y, z1) || (dy && tryAt(was.x, y1, was.z)))) { put(was.x, was.y, was.z); onPad(s, id); K.applyStack(s); }
+    const tryAt = (x, y, z) => { put(x, y, z); onPad(s, id); clampDesk(); if (k === 'oled' || k === 'nitro') K.clampToArm(s, id); if (k === 'tray') app.carry(s, id, base); return !s.block || fits(s, id); };
+    if (!(tryAt(x1, y1, z1) || tryAt(x1, was.y, was.z) || tryAt(was.x, was.y, z1) || (dy && tryAt(was.x, y1, was.z)))) { put(was.x, was.y, was.z); onPad(s, id); }
   }, { commit: false, only: k => only.has(k) });
 }
 function pointer() {
@@ -153,7 +153,7 @@ function pointer() {
 async function start() {
   const bar = $('loadBar'); let n = 0; const step = () => { bar.style.width = `${Math.min(96, 8 + ++n * 14)}%`; }; step();
   const scene = app.scene = new Scene3D($('view'), 'tex/'); app.cam = scene.cam; await scene.load(step); $('loadText').textContent = 'Placing your equipment'; await new Promise(r => setTimeout(r, 30));
-  const cur = store.get('desk-current'); app.s = cur?.v === 1 && !params.has('fresh') ? upgrade(cur) : fresh('stacked'); app.layouts = store.get('desk-layouts') ?? []; scene.state = app.s; scene.q = params.get('q') ?? store.get('desk-quality') ?? 'high'; if (!QUALITY[scene.q]) scene.q = 'high'; app.manualQ = params.has('q') || !!store.get('desk-quality');
+  const cur = store.get('desk-current'); app.s = cur?.v === 1 && !params.has('fresh') ? upgrade(cur) : fresh('portrait'); if (app.s && cur?.stack?.on && !params.has('fresh')) planLengths(unstack(app.s, fresh('portrait'))); app.layouts = store.get('desk-layouts') ?? []; scene.state = app.s; scene.q = params.get('q') ?? store.get('desk-quality') ?? 'high'; if (!QUALITY[scene.q]) scene.q = 'high'; app.manualQ = params.has('q') || !!store.get('desk-quality');
   scene.sizes = [innerWidth, innerHeight]; app.lit = app.s.light.preset; scene.setLight(app.s.light); scene.setQuality(scene.q); app.ctl = new OrbitControls(scene.cam, $('view')); Object.assign(app.ctl, { enableDamping: true, dampingFactor: .09, minDistance: 6, maxDistance: 190, zoomToCursor: true }); scene.baseFov = 34; scene.fit(); { const [p, t] = CAMS.left.at(app.s); scene.cam.position.set(...p); app.ctl.target.set(...t); app.ctl.update(); } step();
   app.ui = new UI(app); app.shiftTo = [0, 0]; app.refresh(); pointer(); step(); $('height').addEventListener('input', e => { app.change(s => { s.desk.height = +e.target.value; }, { commit: false, only: k => k === 'main' }); $('heightOut').textContent = P.fmt(app.s, app.s.desk.height); app.outline(); }); $('height').addEventListener('change', () => app.commit()); $('xray').addEventListener('input', e => app.setXray(+e.target.value));
   addEventListener('resize', () => { scene.resize(innerWidth, innerHeight); scene.fit(); app.onPanel(); }); if (innerWidth > 1180) app.ui.open('equipment'); app.online();
